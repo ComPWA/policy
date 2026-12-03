@@ -10,10 +10,12 @@ import yaml
 
 from compwa_policy.utilities import COMPWA_POLICY_DIR, CONFIG_PATH
 from compwa_policy.utilities.check_hook import check_hook
-from compwa_policy.utilities.match import is_committed
+from compwa_policy.utilities.match import git_ls_files, is_committed
 from compwa_policy.utilities.yaml import create_prettier_round_trip_yaml
 
 if TYPE_CHECKING:
+    from ruamel.yaml.comments import CommentedMap
+
     from compwa_policy import Arguments
     from compwa_policy.config import DependabotEcosystem
     from compwa_policy.utilities.check_hook import CheckContext
@@ -22,9 +24,9 @@ if TYPE_CHECKING:
 
 @check_hook(
     group="github",
-    paths=[CONFIG_PATH.precommit, "uv.lock"],
+    paths=[CONFIG_PATH.precommit],
     directories=(CONFIG_PATH.github_workflow_dir.parent,),
-    patterns=("(.*/)?Manifest\\.toml",),
+    patterns=("(.*/)?Manifest\\.toml", "(.*/)?uv\\.lock"),
 )
 def check(session: Session, args: Arguments, _: CheckContext) -> None:
     frequency = args.upgrade_frequency
@@ -38,6 +40,7 @@ def check(session: Session, args: Arguments, _: CheckContext) -> None:
     def get_ecosystem(ecosystem_name: str, /) -> dict[str, Any]:
         new_ecosystem = deepcopy(template_ecosystem)  # avoid YAML anchors
         new_ecosystem["package-ecosystem"] = ecosystem_name
+        _set_lock_directories(cast("CommentedMap", new_ecosystem), ecosystem_name)
         return new_ecosystem
 
     dependabot_path = CONFIG_PATH.github_workflow_dir.parent / "dependabot.yml"
@@ -74,13 +77,39 @@ def _detect_ecosystems() -> set[DependabotEcosystem]:
     ecosystems: set[DependabotEcosystem] = set()
     if is_committed(f"{CONFIG_PATH.github_workflow_dir / '*.yml'}", untracked=True):
         ecosystems.add("github-actions")
-    if is_committed("**/Manifest.toml", untracked=True):
+    if _get_lock_directories("julia"):
         ecosystems.add("julia")
     if is_committed(".pre-commit-config.yaml", untracked=True):
         ecosystems.add("pre-commit")
-    if is_committed("uv.lock", untracked=True):
+    if _get_lock_directories("uv"):
         ecosystems.add("uv")
     return ecosystems
+
+
+def _set_lock_directories(ecosystem: CommentedMap, ecosystem_name: str) -> None:
+    directories = _get_lock_directories(ecosystem_name)
+    if len(directories) == 1:
+        ecosystem["directory"] = directories[0]
+    elif len(directories) > 1:
+        del ecosystem["directory"]
+        ecosystem.insert(1, "directories", directories)
+
+
+_LOCK_FILES: dict[str, str] = {"julia": "Manifest.toml", "uv": "uv.lock"}
+
+
+def _get_lock_directories(ecosystem_name: str) -> list[str]:
+    """Get the Dependabot directories of the lock files of an ecosystem.
+
+    Dependabot only updates the lock file in the configured ``directory``, so a
+    repository with nested lock files, such as separate environments for documentation
+    pages, needs every directory that holds one.
+    """
+    lock_file = _LOCK_FILES.get(ecosystem_name)
+    if lock_file is None:
+        return []
+    paths = git_ls_files(lock_file, f"**/{lock_file}", untracked=True)
+    return sorted({"/" + path.rpartition("/")[0] for path in paths})
 
 
 @cache

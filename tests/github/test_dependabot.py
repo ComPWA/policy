@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 from typing import TYPE_CHECKING
 
 import pytest
@@ -76,3 +77,31 @@ def describe_check() -> None:
         del repo
         with Session() as session, pytest.raises(ValueError, match="npm"):
             run_check(check, session, dependabot_ecosystems=["npm"])
+
+
+def describe_lock_directories() -> None:
+    def _read_uv_entry(repo: Path) -> dict:
+        config = yaml.safe_load(
+            (repo / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+        )
+        return next(e for e in config["updates"] if e["package-ecosystem"] == "uv")
+
+    def lists_directories_of_nested_lock_files(repo: Path, run_check) -> None:
+        for note in ("docs/a", "docs/b"):
+            (repo / note).mkdir(parents=True)
+            (repo / note / "uv.lock").write_text("version = 1\n")
+        with Session() as session:
+            run_check(check, session)
+        entry = _read_uv_entry(repo)
+        assert "directory" not in entry
+        assert entry["directories"] == ["/", "/docs/a", "/docs/b"]
+
+    def uses_directory_of_single_nested_lock_file(repo: Path, run_check) -> None:
+        subprocess.run(["git", "rm", "-q", "uv.lock"], cwd=repo, check=True)  # ruff: ignore[start-process-with-partial-path]
+        (repo / "docs").mkdir()
+        (repo / "docs" / "uv.lock").write_text("version = 1\n")
+        with Session() as session:
+            run_check(check, session)
+        entry = _read_uv_entry(repo)
+        assert entry["directory"] == "/docs"
+        assert "directories" not in entry
