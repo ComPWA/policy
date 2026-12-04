@@ -19,7 +19,6 @@ UpgradeFrequency = Literal["monthly", "quarterly", "semiannually"]
 """Frequencies supported for updating lock files."""
 
 MacosRunnerLabel = Literal[
-    "macos-14",
     "macos-15",
     "macos-15-intel",
     "macos-15-large",
