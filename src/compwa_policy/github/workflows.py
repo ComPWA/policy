@@ -13,7 +13,7 @@ from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 from compwa_policy import _to_list
 from compwa_policy.characterization import has_documentation, has_notebooks
 from compwa_policy.config import DEFAULT_DEV_PYTHON_VERSION
-from compwa_policy.utilities import COMPWA_POLICY_DIR, CONFIG_PATH, vscode
+from compwa_policy.utilities import COMPWA_POLICY_DIR, CONFIG_PATH
 from compwa_policy.utilities.check_hook import check_hook
 from compwa_policy.utilities.pyproject import PythonVersion, has_pyproject_package_name
 from compwa_policy.utilities.yaml import create_prettier_round_trip_yaml
@@ -82,7 +82,6 @@ def check(session: Session, args: Arguments, ctx: CheckContext) -> None:
         )
     if not args.keep_pr_linting and "pr-linting.yml" not in keep:
         copy_workflow_file(session, filename="pr-linting.yml", repository=repository)
-    _recommend_vscode_extension(session)
 
 
 def _update_cd_workflow(  # ruff: ignore[complex-structure]
@@ -456,21 +455,6 @@ def __remove_constraint_pinning(content: str) -> str:
         repl="",
         string=content,
     )
-
-
-def _recommend_vscode_extension(session: Session, /) -> None:
-    if not CONFIG_PATH.github_workflow_dir.exists():
-        return
-    # cspell:ignore cschleiden
-    vscode.remove_extension_recommendation(session, "cschleiden.vscode-github-actions")
-    vscode.add_extension_recommendation(session, "github.vscode-github-actions")
-    vscode.add_extension_recommendation(session, "github.vscode-pull-request-github")
-    ci_workflow = CONFIG_PATH.github_workflow_dir / "ci.yml"
-    if ci_workflow.exists():
-        action_settings = {
-            "github-actions.workflows.pinned.workflows": [ci_workflow.as_posix()],
-        }
-        vscode.update_settings(session, action_settings)
 
 
 _USES_PATTERN = re.compile(

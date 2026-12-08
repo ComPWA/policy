@@ -20,7 +20,11 @@ if TYPE_CHECKING:
 @check_hook(
     group="repo",
     paths=[CONFIG_PATH.envrc],
-    directories=(CONFIG_PATH.pip_constraints, ".vscode"),
+    directories=(
+        CONFIG_PATH.github_workflow_dir.parent,
+        CONFIG_PATH.pip_constraints,
+        ".vscode",
+    ),
 )
 def check(session: Session, args: Arguments, ctx: CheckContext) -> None:
     _update_extensions(session)
@@ -34,6 +38,7 @@ def check(session: Session, args: Arguments, ctx: CheckContext) -> None:
 
 def _update_extensions(session: Session, /) -> None:
     _update_quarto_extension(session)
+    _update_github_actions_extensions(session)
     # cspell:disable
     vscode.add_extension_recommendation(session, "eamodio.gitlens")
     vscode.add_extension_recommendation(session, "mhutchie.git-graph")
@@ -50,6 +55,21 @@ def _update_extensions(session: Session, /) -> None:
     )
     vscode.remove_extension_recommendation(session, "tyriar.sort-lines", unwanted=True)
     # cspell:enable
+
+
+def _update_github_actions_extensions(session: Session, /) -> None:
+    if not any(CONFIG_PATH.github_workflow_dir.glob("*.y*ml")):
+        return
+    # cspell:ignore cschleiden
+    vscode.remove_extension_recommendation(session, "cschleiden.vscode-github-actions")
+    vscode.add_extension_recommendation(session, "github.vscode-github-actions")
+    vscode.add_extension_recommendation(session, "github.vscode-pull-request-github")
+    ci_workflow = CONFIG_PATH.github_workflow_dir / "ci.yml"
+    if ci_workflow.exists():
+        action_settings = {
+            "github-actions.workflows.pinned.workflows": [ci_workflow.as_posix()],
+        }
+        vscode.update_settings(session, action_settings)
 
 
 def _update_settings(
