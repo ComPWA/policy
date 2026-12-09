@@ -148,6 +148,33 @@ def describe_check():
         assert not _run_main(run_check)
         assert cd_path.read_text() == content
 
+    @pytest.mark.parametrize(
+        "badge",
+        [
+            "[![CI status](https://github.com/ComPWA/my-package/workflows/CI/badge.svg)](https://github.com/ComPWA/my-package/actions?query=branch%3Amain+workflow%3ACI)",
+            "[![CI](https://github.com/ComPWA/my-package/actions/workflows/ci.yml/badge.svg)](https://github.com/ComPWA/my-package/actions/workflows/ci.yml)",
+        ],
+        ids=["legacy", "unfiltered"],
+    )
+    def filters_ci_badge_on_main_branch(workflows_repo: Path, run_check, badge: str):
+        readme = workflows_repo / "README.md"
+        readme.write_text(f"# My package\n\n{badge}\n")
+        assert _run_main(run_check)
+        expected = dedent("""\
+            # My package
+
+            [![CI status](https://github.com/ComPWA/my-package/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ComPWA/my-package/actions/workflows/ci.yml?query=branch%3Amain)
+        """)
+        assert readme.read_text() == expected
+        assert not _run_main(run_check)
+        assert readme.read_text() == expected
+
+    def does_not_add_ci_badge(workflows_repo: Path, run_check):
+        readme = workflows_repo / "README.md"
+        readme.write_text("# My package\n")
+        _run_main(run_check)
+        assert readme.read_text() == "# My package\n"
+
     def creates_workflows(workflows_repo: Path, run_check):
         changes = _run_main(run_check)
         assert changes
