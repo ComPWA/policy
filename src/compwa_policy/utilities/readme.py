@@ -62,6 +62,29 @@ class ModifiableReadme(ModifiableResource):
         self._lines.insert(insert_position + 1, f"\n{badge}")
         self._changelog.append(error_message + "Problem has been fixed.")
 
+    def group_header_badges(self) -> None:
+        lines = "".join(self._lines).splitlines(True)
+        title = next((i for i, line in enumerate(lines) if line.startswith("# ")), None)
+        if title is None:
+            return
+        badge = re.compile(r"\[!\[[^\]]*\]\(.+\)\]\(.+\)")
+        previous_badge = title
+        grouped = lines[: title + 1]
+        for i in range(title + 1, len(lines)):
+            line = lines[i]
+            if not line.strip():
+                continue
+            if not badge.fullmatch(line.rstrip()):
+                break
+            if previous_badge == title:
+                grouped.extend(lines[title + 1 : i])
+            grouped.append(line)
+            previous_badge = i
+        grouped.extend(lines[previous_badge + 1 :])
+        if grouped != lines:
+            self._lines = grouped
+            self._changelog.append(f"Grouped header badges in {self._source}.")
+
     def remove_badge(self, pattern: str) -> None:
         if not self._exists:
             return

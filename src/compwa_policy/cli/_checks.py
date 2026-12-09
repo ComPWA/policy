@@ -45,6 +45,7 @@ from compwa_policy.repo import (
     gitpod,
     lychee,
     poe,
+    readme,
     readthedocs,
     vscode,
 )
@@ -114,6 +115,7 @@ CHECK_HOOKS = (
     precommit.check,
     uv.check,
     cspell.check,
+    readme.check,
 )
 CHECK_DEV_FILES_PATTERN = FileSet.union(
     tuple(hook.files for hook in CHECK_HOOKS)
