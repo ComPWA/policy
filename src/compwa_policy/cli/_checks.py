@@ -115,7 +115,7 @@ CHECK_HOOKS = (
     precommit.check,
     uv.check,
     cspell.check,
-    readme.check,
+    readme.check,  # keep last: groups badges added by the hooks above
 )
 CHECK_DEV_FILES_PATTERN = FileSet.union(
     tuple(hook.files for hook in CHECK_HOOKS)
