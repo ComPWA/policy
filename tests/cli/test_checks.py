@@ -72,6 +72,7 @@ _EXPECTED_CHECK_HOOKS = (
     ("precommit", "format"),
     ("uv", "env"),
     ("cspell", "format"),
+    ("readme", "repo"),
 )
 
 
