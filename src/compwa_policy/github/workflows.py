@@ -16,6 +16,7 @@ from compwa_policy.config import DEFAULT_DEV_PYTHON_VERSION
 from compwa_policy.utilities import COMPWA_POLICY_DIR, CONFIG_PATH
 from compwa_policy.utilities.check_hook import check_hook
 from compwa_policy.utilities.pyproject import PythonVersion, has_pyproject_package_name
+from compwa_policy.utilities.readme import replace_badge
 from compwa_policy.utilities.yaml import create_prettier_round_trip_yaml
 
 if TYPE_CHECKING:
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
         CONFIG_PATH.codecov,
         CONFIG_PATH.precommit,
         CONFIG_PATH.pyproject,
+        CONFIG_PATH.readme,
         CONFIG_PATH.readthedocs,
         ".python-version",
     ],
@@ -206,6 +208,26 @@ def _update_ci_workflow(  # ruff: ignore[too-many-positional-arguments]
     if "clean-caches.yml" not in keep_workflow:
         copy_workflow_file(session, filename="clean-caches.yml", repository=repository)
     session.changelog += _remove_workflows(keep_workflow, "clean-cache.yml")
+    if (CONFIG_PATH.github_workflow_dir / "ci.yml").exists():
+        _update_ci_badge(session, repository)
+
+
+def _update_ci_badge(session: Session, repository: str) -> None:
+    """Make the CI badge in the README reflect only the main branch.
+
+    Without a branch filter, the badge shows the latest CI run on any branch, so a
+    failing pull request turns it red.
+    """
+    url = f"https://github.com/{repository}"
+    badge_pattern = (
+        rf"\[!\[[^\]]*\]\({re.escape(url)}/"
+        r"(?:workflows/CI|actions/workflows/ci\.yml)/badge\.svg[^)]*\)\]\([^)]*\)"
+    )
+    badge = (
+        f"[![CI status]({url}/actions/workflows/ci.yml/badge.svg?branch=main)]"
+        f"({url}/actions/workflows/ci.yml?query=branch%3Amain)"
+    )
+    replace_badge(session, badge_pattern, badge)
 
 
 def __preserve_custom_jobs(expected: dict, existing: dict, filename: str) -> None:
