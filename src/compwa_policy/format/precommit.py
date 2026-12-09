@@ -12,6 +12,7 @@ from compwa_policy.utilities import CONFIG_PATH
 from compwa_policy.utilities.check_hook import check_hook
 from compwa_policy.utilities.precommit.getters import find_repo
 from compwa_policy.utilities.precommit.struct import Hook, Repo
+from compwa_policy.utilities.readme import remove_badge
 from compwa_policy.utilities.yaml import create_prettier_round_trip_yaml
 
 if TYPE_CHECKING:
@@ -25,7 +26,12 @@ if TYPE_CHECKING:
 
 @check_hook(
     group="format",
-    paths=[CONFIG_PATH.precommit, CONFIG_PATH.conda, CONFIG_PATH.pyproject],
+    paths=[
+        CONFIG_PATH.precommit,
+        CONFIG_PATH.conda,
+        CONFIG_PATH.pyproject,
+        CONFIG_PATH.readme,
+    ],
 )
 def check(session: Session, _: Arguments, ctx: CheckContext) -> None:
     precommit = session.precommit
@@ -36,6 +42,9 @@ def check(session: Session, _: Arguments, ctx: CheckContext) -> None:
     _update_precommit_ci_skip(precommit)
     _update_notebook_hooks(precommit, ctx.has_notebooks)
     _update_repo_urls(precommit)
+    remove_badge(
+        session, r"\[!\[pre-commit\.ci.*\]\(https://results\.pre-commit\.ci/.*\)\n?"
+    )
     if session.pyproject is not None:
         session.pyproject.remove_dependency("pre-commit")
         session.pyproject.remove_dependency("pre-commit-uv")

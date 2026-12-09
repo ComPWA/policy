@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from compwa_policy.utilities import CONFIG_PATH, vscode
 from compwa_policy.utilities.check_hook import check_hook
-from compwa_policy.utilities.readme import add_badge, remove_badge
+from compwa_policy.utilities.readme import remove_badge
 
 if TYPE_CHECKING:
     from compwa_policy import Arguments
@@ -18,10 +18,7 @@ if TYPE_CHECKING:
 
 # cspell:ignore rettier
 __VSCODE_EXTENSION_NAME = "esbenp.prettier-vscode"
-__BADGE = """
-[![code style: prettier](https://img.shields.io/badge/code_style-prettier-ff69b4.svg?style=flat-square)](https://github.com/prettier/prettier)
-""".strip()
-__BADGE_PATTERN = r"\[\!\[[Pp]rettier.*\]\(.*prettier.*\)\]\(.*prettier.*\)\n?"
+__BADGE_PATTERN = r"\[!\[.*\]\(.*prettier.*\)\]\(.*prettier.*\)\n?"
 __GENERATED_LOCK_FILES = [
     "pixi.lock",
 ]
@@ -39,11 +36,11 @@ __GENERATED_LOCK_FILES = [
     ],
 )
 def check(session: Session, _args: Arguments, _ctx: CheckContext) -> None:
+    remove_badge(session, __BADGE_PATTERN)
     precommit = session.precommit
     if precommit.find_repo(r".*/(mirrors-)?prettier(-pre-commit)?$") is None:
         _remove_configuration(session)
         return
-    add_badge(session, __BADGE)
     vscode.add_extension_recommendation(session, __VSCODE_EXTENSION_NAME)
     _update_prettier_hook(precommit)
     session.changelog += _update_prettier_ignore()
@@ -68,7 +65,6 @@ def _remove_configuration(session: Session, /) -> None:
         msg = f"Removed redundant configuration files: {removed_paths_str}"
         session.changelog.append(msg)
         return
-    remove_badge(session, __BADGE_PATTERN)
     vscode.remove_extension_recommendation(session, __VSCODE_EXTENSION_NAME)
 
 
