@@ -219,15 +219,11 @@ def _update_ci_badge(session: Session, repository: str) -> None:
     failing pull request turns it red.
     """
     url = f"https://github.com/{repository}"
-    pattern = (
-        rf"\[!\[[^\]]*\]\({re.escape(url)}/"
-        r"(?:workflows/CI|actions/workflows/ci\.yml)/badge\.svg[^)]*\)\]\([^)]*\)"
+    replace_badge(
+        session,
+        pattern=rf"\[!\[[^\]]*\]\({re.escape(url)}/(?:workflows/CI|actions/workflows/ci\.yml)/badge\.svg[^)]*\)\]\([^)]*\)",
+        badge=f"[![CI status]({url}/actions/workflows/ci.yml/badge.svg?branch=main)]({url}/actions/workflows/ci.yml?query=branch%3Amain)",
     )
-    badge = (
-        f"[![CI status]({url}/actions/workflows/ci.yml/badge.svg?branch=main)]"
-        f"({url}/actions/workflows/ci.yml?query=branch%3Amain)"
-    )
-    replace_badge(session, pattern, badge)
 
 
 def __preserve_custom_jobs(expected: dict, existing: dict, filename: str) -> None:

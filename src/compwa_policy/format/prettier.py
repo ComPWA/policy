@@ -16,12 +16,7 @@ if TYPE_CHECKING:
     from compwa_policy.utilities.precommit import ModifiablePrecommit
     from compwa_policy.utilities.session import Changelog, Session
 
-# cspell:ignore rettier
 __VSCODE_EXTENSION_NAME = "esbenp.prettier-vscode"
-__BADGE_PATTERN = r"\[!\[.*\]\(.*prettier.*\)\]\(.*prettier.*\)\n?"
-__GENERATED_LOCK_FILES = [
-    "pixi.lock",
-]
 
 
 @check_hook(
@@ -36,7 +31,7 @@ __GENERATED_LOCK_FILES = [
     ],
 )
 def check(session: Session, _args: Arguments, _ctx: CheckContext) -> None:
-    remove_badge(session, __BADGE_PATTERN)
+    remove_badge(session, pattern=r"\[!\[.*\]\(.*prettier.*\)\]\(.*prettier.*\)\n?")
     precommit = session.precommit
     if precommit.find_repo(r".*/(mirrors-)?prettier(-pre-commit)?$") is None:
         _remove_configuration(session)
@@ -104,7 +99,7 @@ def __remove_forbidden_paths() -> Changelog:
 
 def __insert_expected_paths() -> Changelog:
     existing = __get_existing_lines()
-    obligatory = ["LICENSE", *__GENERATED_LOCK_FILES]
+    obligatory = ["LICENSE", "pixi.lock"]
     obligatory = [p for p in obligatory if os.path.exists(p)]
     expected = [*sorted(set(existing + obligatory) - {""}), ""]
     if expected == [""] and os.path.exists(CONFIG_PATH.prettier_ignore):

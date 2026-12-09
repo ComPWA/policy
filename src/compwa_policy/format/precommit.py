@@ -43,7 +43,8 @@ def check(session: Session, _: Arguments, ctx: CheckContext) -> None:
     _update_notebook_hooks(precommit, ctx.has_notebooks)
     _update_repo_urls(precommit)
     remove_badge(
-        session, r"\[!\[pre-commit\.ci.*\]\(https://results\.pre-commit\.ci/.*\)\n?"
+        session,
+        pattern=r"\[!\[pre-commit\.ci.*\]\(https://results\.pre-commit\.ci/.*\)\n?",
     )
     if session.pyproject is not None:
         session.pyproject.remove_dependency("pre-commit")
