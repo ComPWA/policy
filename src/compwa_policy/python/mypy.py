@@ -81,7 +81,7 @@ def _remove_mypy(session: Session, /) -> None:
     precommit.remove_hook("mypy")
     remove_badge(
         session,
-        badge_pattern=r"\[\!\[.*[Mm]ypy.*\]\(.*mypy.*\)\]\(.*mypy.*\)\n?",
+        pattern=r"\[\!\[.*[Mm]ypy.*\]\(.*mypy.*\)\]\(.*mypy.*\)\n?",
     )
 
 

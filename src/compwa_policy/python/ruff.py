@@ -98,7 +98,7 @@ def _remove_black(session: Session, /) -> None:
     )
     __remove_tool_table(pyproject, "black")
     pyproject.remove_dependency("black", ignored_sections=["doc", "notebooks", "test"])
-    remove_badge(session, badge_pattern=r".*https://github\.com/psf.*/black.*")
+    remove_badge(session, pattern=r".*https://github\.com/psf.*/black.*")
     precommit.remove_hook("black-jupyter")
     precommit.remove_hook("blacken-docs")
     vscode.remove_settings(session, ["black-formatter.importStrategy"])

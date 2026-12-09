@@ -62,11 +62,11 @@ class ModifiableReadme(ModifiableResource):
         self._lines.insert(insert_position + 1, f"\n{badge}")
         self._changelog.append(error_message + "Problem has been fixed.")
 
-    def remove_badge(self, badge_pattern: str) -> None:
+    def remove_badge(self, pattern: str) -> None:
         if not self._exists:
             return
         badge_line = next(
-            (line for line in self._lines if re.match(badge_pattern, line)), None
+            (line for line in self._lines if re.match(pattern, line)), None
         )
         if badge_line is None:
             return
@@ -75,12 +75,12 @@ class ModifiableReadme(ModifiableResource):
             f"A badge has been removed from {self._source}:\n\n  {badge_line}"
         )
 
-    def replace_badge(self, badge_pattern: str, badge: str) -> None:
-        """Replace badges matching ``badge_pattern`` without adding missing ones."""
+    def replace_badge(self, pattern: str, badge: str) -> None:
+        """Replace badges matching ``pattern`` without adding missing ones."""
         if not self._exists:
             return
         for i, line in enumerate(self._lines):
-            new_line = re.sub(badge_pattern, lambda _: badge, line)
+            new_line = re.sub(pattern, lambda _: badge, line)
             if new_line == line:
                 continue
             self._lines[i] = new_line
@@ -93,9 +93,9 @@ def add_badge(session: Session, /, badge: str) -> None:
     session.get(ModifiableReadme).add_badge(badge)
 
 
-def remove_badge(session: Session, /, badge_pattern: str) -> None:
-    session.get(ModifiableReadme).remove_badge(badge_pattern)
+def remove_badge(session: Session, /, pattern: str) -> None:
+    session.get(ModifiableReadme).remove_badge(pattern)
 
 
-def replace_badge(session: Session, /, badge_pattern: str, badge: str) -> None:
-    session.get(ModifiableReadme).replace_badge(badge_pattern, badge)
+def replace_badge(session: Session, /, pattern: str, badge: str) -> None:
+    session.get(ModifiableReadme).replace_badge(pattern, badge)
