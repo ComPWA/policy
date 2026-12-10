@@ -7,9 +7,10 @@ from typing import TYPE_CHECKING, Literal
 
 from compwa_policy.utilities import CONFIG_PATH, vscode
 from compwa_policy.utilities.check_hook import check_hook
+from compwa_policy.utilities.match import git_ls_files
 from compwa_policy.utilities.precommit.getters import find_hook
 from compwa_policy.utilities.precommit.struct import Hook, Repo
-from compwa_policy.utilities.pyproject import has_dependency
+from compwa_policy.utilities.pyproject import has_dependency, require_minimum_version
 from compwa_policy.utilities.readme import add_badge, remove_badge
 from compwa_policy.utilities.yaml import read_preserved_yaml
 
@@ -34,14 +35,17 @@ if TYPE_CHECKING:
     enabled=lambda _args, ctx: ctx.is_python_repo,
 )
 def check(session: Session, args: Arguments, _: CheckContext) -> None:
-    _update_vscode_settings(session, args.type_checker)
+    has_scripts = _has_inline_script_metadata()
+    _update_vscode_settings(session, args.type_checker, has_scripts=has_scripts)
     config = session.pyproject
     if config is None:
         return
     if "ty" in args.type_checker:
-        _update_configuration(config)
+        _update_configuration(config, has_scripts=has_scripts)
         config.move_dependencies_to_group(["ty"], "dev")
-        if not has_dependency(config, "ty"):
+        if has_scripts:
+            require_minimum_version(config, "ty", "1.0.0", group="dev")
+        elif not has_dependency(config, "ty"):
             config.add_dependency("ty", group="dev")
         _update_precommit_config(session)
         add_badge(
@@ -56,6 +60,8 @@ def _update_vscode_settings(
     session: Session,
     /,
     type_checkers: set[TypeChecker],
+    *,
+    has_scripts: bool = False,
 ) -> None:
     settings = {
         "ty.completions.autoImport": False,
@@ -67,12 +73,28 @@ def _update_vscode_settings(
             vscode.remove_settings(session, ["python.languageServer"])
         vscode.add_extension_recommendation(session, "astral-sh.ty")
         vscode.update_settings(session, settings)
+        if has_scripts:
+            vscode.remove_settings(session, ["ty.experimental.useUv"])
     else:
         vscode.remove_extension_recommendation(session, "astral-sh.ty", unwanted=True)
         vscode.remove_settings(session, [*settings, "python.languageServer"])
 
 
-def _update_configuration(pyproject: ModifiablePyproject) -> None:
+def _has_inline_script_metadata() -> bool:
+    """Check whether any Python file declares :PEP:`723` inline script metadata."""
+    for path in git_ls_files("*.py", untracked=True):
+        try:
+            lines = Path(path).read_text(encoding="utf-8").splitlines()
+        except (FileNotFoundError, UnicodeDecodeError):
+            continue
+        if "# /// script" in lines:
+            return True
+    return False
+
+
+def _update_configuration(
+    pyproject: ModifiablePyproject, /, *, has_scripts: bool = False
+) -> None:
     def _remove_rule(key: str, default: Literal["error", "ignore", "warn"]) -> None:
         if ty_rules.get(key) == default:
             del ty_rules[key]
@@ -93,6 +115,29 @@ def _update_configuration(pyproject: ModifiablePyproject) -> None:
     if ty_terminal.get("error-on-warning") is not True:
         ty_terminal["error-on-warning"] = True
         pyproject.changelog.append("Set tool.ty.terminal.error-on-warning = true")
+
+    _update_script_project_manager(pyproject, has_scripts)
+
+
+def _update_script_project_manager(
+    pyproject: ModifiablePyproject, has_scripts: bool
+) -> None:
+    """Let ty check :PEP:`723` scripts in their own uv environment.
+
+    See https://docs.astral.sh/ty/reference/configuration/#project-manager.
+    """
+    if has_scripts:
+        project_manager = pyproject.get_table("tool.ty.project-manager", create=True)
+        if project_manager.get("script") != "uv":
+            project_manager["script"] = "uv"
+            pyproject.changelog.append('Set tool.ty.project-manager.script = "uv"')
+    elif pyproject.has_table("tool.ty.project-manager"):
+        project_manager = pyproject.get_table("tool.ty.project-manager")
+        if project_manager.get("script") == "uv":
+            del project_manager["script"]
+            pyproject.changelog.append("Removed tool.ty.project-manager.script")
+        if not project_manager:
+            del pyproject._document["tool"]["ty"]["project-manager"]  # ruff: ignore[private-member-access]
 
 
 def _update_precommit_config(session: Session, /) -> None:
