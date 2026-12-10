@@ -10,7 +10,7 @@ from compwa_policy.utilities.check_hook import check_hook
 from compwa_policy.utilities.match import git_ls_files
 from compwa_policy.utilities.precommit.getters import find_hook
 from compwa_policy.utilities.precommit.struct import Hook, Repo
-from compwa_policy.utilities.pyproject import has_dependency
+from compwa_policy.utilities.pyproject import has_dependency, require_minimum_version
 from compwa_policy.utilities.readme import add_badge, remove_badge
 from compwa_policy.utilities.yaml import read_preserved_yaml
 
@@ -43,7 +43,9 @@ def check(session: Session, args: Arguments, _: CheckContext) -> None:
     if "ty" in args.type_checker:
         _update_configuration(config, has_scripts=has_scripts)
         config.move_dependencies_to_group(["ty"], "dev")
-        if not has_dependency(config, "ty"):
+        if has_scripts:
+            require_minimum_version(config, "ty", "1.0.0", group="dev")
+        elif not has_dependency(config, "ty"):
             config.add_dependency("ty", group="dev")
         _update_precommit_config(session)
         add_badge(

@@ -322,6 +322,48 @@ def describe_check():
         extensions = json.loads((tmp_path / ".vscode" / "extensions.json").read_text())
         assert "astral-sh.ty" in extensions["recommendations"]
 
+    @pytest.mark.parametrize(
+        "dependencies",
+        [
+            ("[]", ["ty>=1.0.0"]),
+            ('["ty"]', ["ty>=1.0.0"]),
+            ('["ty>=0.0.1"]', ["ty>=0.0.1,>=1.0.0"]),
+            ('["ty>=1.2"]', ["ty>=1.2"]),
+        ],
+        ids=["missing", "unpinned", "too-low", "sufficient"],
+    )
+    def requires_ty_1_with_scripts(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        run_check,
+        git_init,
+        dependencies: tuple[str, list[str]],
+    ):
+        existing, expected = dependencies
+        monkeypatch.chdir(tmp_path)
+        git_init(tmp_path)
+        _write_pyproject(
+            tmp_path,
+            f"""\
+            [project]
+            name = "x"
+
+            [dependency-groups]
+            dev = {existing}
+            """,
+        )
+        (tmp_path / "script.py").write_text(
+            "# /// script\n# dependencies = []\n# ///\n"
+        )
+        precommit_path = _write_precommit(tmp_path, "repos: []\n")
+        precommit = ModifiablePrecommit.load(precommit_path)
+        with Session.load(precommit) as session:
+            run_check(check, session, type_checker={"ty"})
+        with ModifiablePyproject.load(tmp_path / "pyproject.toml") as pyproject:
+            assert list(pyproject.get_table("dependency-groups")["dev"]) == expected
+            project_manager = pyproject.get_table("tool.ty.project-manager")
+            assert project_manager["script"] == "uv"
+
     def removes_ty_when_not_selected(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run_check, git_init
     ):

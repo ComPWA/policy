@@ -23,6 +23,8 @@ import tomli
 import tomli_w
 import tomlkit
 from attrs import field, frozen
+from packaging.requirements import Requirement
+from packaging.version import Version
 
 from compwa_policy.utilities import CONFIG_PATH
 from compwa_policy.utilities.pyproject.getters import (
@@ -376,6 +378,49 @@ def has_pyproject_package_name(session: Session, /) -> bool:
     if pyproject is None:
         return False
     return pyproject.get_package_name() is not None
+
+
+def require_minimum_version(
+    config: ModifiablePyproject, /, package: str, minimum: str, group: str
+) -> None:
+    """Make the requirement on a package in a dependency group at least ``minimum``.
+
+    Requirements in groups pulled in through ``include-group`` are updated as well. If
+    the group does not list the package, it is added with the lower bound.
+    """
+    groups = config.get_table("dependency-groups", fallback={})
+    visited: set[str] = set()
+
+    def update(group_name: str) -> bool:
+        if group_name in visited:
+            return False
+        visited.add(group_name)
+        dependencies = groups.get(group_name, [])
+        found = False
+        for index, dependency in enumerate(dependencies):
+            if not isinstance(dependency, str):
+                found = update(dependency["include-group"]) or found
+                continue
+            requirement = Requirement(dependency)
+            if requirement.name != package:
+                continue
+            found = True
+            if any(
+                spec.operator in {">=", ">", "~=", "=="}
+                and Version(spec.version.rstrip(".*")) >= Version(minimum)
+                for spec in requirement.specifier
+            ):
+                continue
+            separator = "," if requirement.specifier else ""
+            requirement.specifier = type(requirement.specifier)(
+                f"{requirement.specifier}{separator}>={minimum}"
+            )
+            dependencies[index] = str(requirement)
+            config.changelog.append(f"Required {package}>={minimum}")
+        return found
+
+    if not update(group):
+        config.add_dependency(f"{package}>={minimum}", group=group)
 
 
 def has_dependency(
