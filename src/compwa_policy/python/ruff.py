@@ -321,21 +321,22 @@ def __update_ruff_format_settings(pyproject: ModifiablePyproject) -> None:
 def __update_ruff_lint_settings(pyproject: ModifiablePyproject) -> None:
     settings = pyproject.get_table("tool.ruff.lint", create=True)
     ignored_rules = {
-        "any-type",
         "DOC",  # do not check undocumented exceptions
-        "if-else-block-instead-of-if-exp",
-        "incorrect-blank-line-before-class",  # conflicts with D211
+        "PTH",  # do not enforce Path
+        "any-type",
+        "docstring-section-name-without-colon",
+        "if-else-assignment-to-same-variable",
+        "incorrect-blank-line-before-class-docstring",  # conflicts with D211
         "line-too-long",  # line-width already handled by Ruff formatter
         "logging-f-string",
+        "manual-path-read",
+        "manual-path-write",
         "missing-copyright-notice",
-        "missing-dashed-underline-after-section",
-        "missing-section-name-colon",
+        "missing-docstring-section-underline",
         "missing-trailing-comma",
-        "multi-line-summary-second-line",
+        "multiline-docstring-summary-on-first-line",
         "non-empty-init-module",
-        "PTH",  # do not enforce Path
         "pytest-fixture-incorrect-parentheses-style",
-        "read-whole-file",
         "reimplemented-starmap",
         "single-line-implicit-string-concatenation",  # conflicts with formatter
         "undocumented-magic-method",
@@ -343,7 +344,6 @@ def __update_ruff_lint_settings(pyproject: ModifiablePyproject) -> None:
         "undocumented-public-function",
         "undocumented-public-init",
         "undocumented-public-method",
-        "write-whole-file",
     }
     if "3.6" in pyproject.get_supported_python_versions():
         ignored_rules.add("outdated-version-block")
@@ -441,15 +441,15 @@ def __update_per_file_ignores(
             expected_ignores={
                 "ANN",  # don't check missing types
                 "assert",
-                "boolean-type-hint-positional-argument",
+                "boolean-annotated-positional-parameter",
                 "D",  # no need for pydocstyle
                 "float-equality-comparison",
                 "implicit-namespace-package",
                 "import-private-name",
                 "magic-value-comparison",
-                "no-self-use",
                 "private-member-access",
                 "T20",  # allow print and pprint
+                "unused-self",
             },
         )
     minimal_settings = {k: v for k, v in minimal_settings.items() if v}
