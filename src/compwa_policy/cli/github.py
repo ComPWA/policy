@@ -38,7 +38,7 @@ from compwa_policy.cli._options import (
 )
 
 
-def github(  # ruff: ignore[too-many-positional-arguments]
+def github(  # ruff: ignore[too-many-positional-parameters]
     python: Python = None,
     dev_python_version: DevPythonVersion = None,
     allow_labels: AllowLabels = None,

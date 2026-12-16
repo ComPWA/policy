@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 def format_config(
-    input: Path | io.TextIOBase | str,  # ruff: ignore[builtin-argument-shadowing]
+    input: Path | io.TextIOBase | str,  # ruff: ignore[builtin-parameter-shadowing]
     output: Path | io.TextIOBase | str,
     additional_rules: Iterable[Callable[[str], str]] | None = None,
 ) -> None:

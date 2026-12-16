@@ -137,7 +137,7 @@ def _update_cd_workflow(  # ruff: ignore[complex-structure]
     session.changelog += remove_workflow("milestone.yml")
 
 
-def _update_ci_workflow(  # ruff: ignore[too-many-positional-arguments]
+def _update_ci_workflow(  # ruff: ignore[too-many-positional-parameters]
     session: Session,
     keep_workflow: set[str],
     /,
@@ -242,7 +242,7 @@ def __preserve_custom_jobs(expected: dict, existing: dict, filename: str) -> Non
     jobs.update(sorted_jobs)
 
 
-def _get_ci_workflow(  # ruff: ignore[too-many-positional-arguments]
+def _get_ci_workflow(  # ruff: ignore[too-many-positional-parameters]
     path: Path,
     precommit: Precommit,
     doc_apt_packages: list[str],
