@@ -35,8 +35,11 @@ _PRECOMMIT_TO_CLEAN = dedent("""
 
 
 def describe_update_precommit_hook():
-    @pytest.mark.parametrize("revision", ["v0.15.0", "v0.17.3", "a" * 40])
-    def removes_file_type_overrides(tmp_path: Path, revision: str):
+    @pytest.mark.parametrize(
+        ("revision", "expected"),
+        [("v0.17.6", "v0.17.7"), ("v0.18.0", "v0.18.0"), ("a" * 40, "a" * 40)],
+    )
+    def removes_file_type_overrides(tmp_path: Path, revision: str, expected: str):
         path = tmp_path / ".pre-commit-config.yaml"
         path.write_text(
             dedent(f"""\
@@ -56,7 +59,7 @@ def describe_update_precommit_hook():
         lint, formatter = repo["hooks"]
         assert "types_or" not in lint
         assert "types_or" not in formatter
-        assert repo["rev"] == revision
+        assert repo["rev"] == expected
         first_result = path.read_text()
         with ModifiablePrecommit.load(path) as precommit:
             _update_precommit_hook(precommit)
@@ -91,7 +94,10 @@ def ruff_repo(
 
         [tool.ruff]
         select = ["E"]
-        ignore = ["D203"]
+        ignore = ["D203", "if-else-block-instead-of-if-exp", "suspicious-eval-usage"]
+
+        [tool.ruff.lint.per-file-ignores]
+        "callbacks.py" = ["unused-method-argument"]
 
         [tool.nbqa.addopts]
         ruff = ["--extend-ignore=E501"]
@@ -112,6 +118,11 @@ def describe_check():
         assert "[tool.ruff.lint]" in pyproject  # linting config migrated
         assert 'select = ["ALL"]' in pyproject
         assert '"any-type"' in pyproject
+        assert '"eval"' in pyproject
+        assert '"unused-method-parameter"' in pyproject
+        assert '"unused-method-argument"' not in pyproject
+        assert '"if-else-block-instead-of-if-exp"' not in pyproject
+        assert pyproject.count('"if-else-assignment-to-same-variable"') == 1
         assert '"ANN401"' not in pyproject
         assert '"undocumented-public-module"' in pyproject
         assert '"D100"' not in pyproject
@@ -246,7 +257,7 @@ def describe_update_lint_dependencies():
             _update_lint_dependencies(session)
             assert pyproject is not None
             assert pyproject.changelog  # something changed
-            assert "ruff" in pyproject.dumps()
+            assert "ruff>=0.17.7" in pyproject.dumps()
 
     @pytest.mark.parametrize(
         ("section", "group"),
@@ -275,7 +286,9 @@ def describe_update_lint_dependencies():
             _update_lint_dependencies(session)
         with ModifiablePyproject.load(path) as pyproject:
             groups = pyproject.get_table("dependency-groups")
-            assert list(groups["dev"]) == ["ruff>=0.1; python_version >= '3.10'"]
+            assert list(groups["dev"]) == [
+                'ruff>=0.1,>=0.17.7; python_version >= "3.10"'
+            ]
             if section != "dependency-groups" or group != "dev":
                 assert list(pyproject.get_table(section)[group]) == []
         previous_content = path.read_text()

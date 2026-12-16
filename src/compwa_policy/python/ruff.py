@@ -6,6 +6,7 @@ import os
 from collections import abc
 from typing import TYPE_CHECKING, Any
 
+from packaging.version import InvalidVersion, Version
 from ruamel.yaml import YAML
 from setuptools import find_packages
 
@@ -25,6 +26,7 @@ from compwa_policy.utilities.pyproject import (
     complies_with_subset,
     has_dependency,
     has_pyproject_package_name,
+    require_minimum_version,
 )
 from compwa_policy.utilities.readme import add_badge, remove_badge
 from compwa_policy.utilities.toml import to_toml_array
@@ -40,6 +42,25 @@ if TYPE_CHECKING:
     from compwa_policy.utilities.collections import ExplicitCollection
     from compwa_policy.utilities.precommit import ModifiablePrecommit
     from compwa_policy.utilities.session import Session
+
+
+_MIN_RUFF_VERSION = "0.17.7"
+_RENAMED_RULES = {
+    "boolean-type-hint-positional-argument": "boolean-annotated-positional-parameter",
+    "if-else-block-instead-of-if-exp": "if-else-assignment-to-same-variable",
+    "incorrect-blank-line-before-class": "incorrect-blank-line-before-class-docstring",
+    "missing-dashed-underline-after-section": "missing-docstring-section-underline",
+    "missing-section-name-colon": "docstring-section-name-without-colon",
+    "multi-line-summary-second-line": "multiline-docstring-summary-on-first-line",
+    "no-self-use": "unused-self",
+    "read-whole-file": "manual-path-read",
+    "redefined-loop-name": "redefined-for-or-with-target",
+    "suspicious-eval-usage": "eval",
+    "too-many-arguments": "too-many-parameters",
+    "too-many-positional-arguments": "too-many-positional-parameters",
+    "unused-method-argument": "unused-method-parameter",
+    "write-whole-file": "manual-path-write",
+}
 
 
 @check_hook(
@@ -235,7 +256,7 @@ def _update_ruff_config(
     __update_ruff_format_settings(pyproject)
     __update_ruff_lint_settings(pyproject)
     __update_per_file_ignores(pyproject, has_notebooks)
-    __remove_deprecated_rules(pyproject)
+    __update_rule_names(pyproject)
     if has_notebooks:
         __update_flake8_builtins(pyproject)
         __update_flake8_comprehensions_builtins(pyproject)
@@ -475,7 +496,7 @@ def ___remove_empty_per_file_ignores(pyproject: ModifiablePyproject) -> None:
     pyproject.changelog.append("Removed empty Ruff per-file ignores")
 
 
-def __remove_deprecated_rules(pyproject: ModifiablePyproject) -> None:
+def __update_rule_names(pyproject: ModifiablePyproject) -> None:
     """https://docs.astral.sh/ruff/rules/."""
     deprecated_rules = {
         "ANN101",
@@ -510,16 +531,16 @@ def __remove_deprecated_rules(pyproject: ModifiablePyproject) -> None:
         if key not in table:
             continue
         rules: set[str] = set(table[key])
-        if not rules & deprecated_rules:
+        updated = {_RENAMED_RULES.get(rule, rule) for rule in rules - deprecated_rules}
+        if updated == rules:
             continue
-        rules -= deprecated_rules
-        if rules:
-            table[key] = to_toml_array(sorted(rules))
+        if updated:
+            table[key] = to_toml_array(sorted(updated))
         else:
             del table[key]
         updated_tables = True
     if updated_tables:
-        msg = "Removed deprecated Ruff rules"
+        msg = "Updated renamed or deprecated Ruff rules"
         pyproject.changelog.append(msg)
 
 
@@ -671,6 +692,16 @@ def _update_precommit_hook(precommit: ModifiablePrecommit) -> None:
         hooks=[lint_hook, format_hook],
     )
     precommit.update_single_hook_repo(expected_repo)
+    repo = precommit.find_repo(expected_repo["repo"])
+    if repo is None:
+        return
+    try:
+        version = Version(repo["rev"])
+    except InvalidVersion:
+        return
+    if version < Version(_MIN_RUFF_VERSION):
+        repo["rev"] = f"v{_MIN_RUFF_VERSION}"
+        precommit.changelog.append(f"Updated Ruff hook to {repo['rev']}")
 
 
 def _sort_imports_on_top(
@@ -725,6 +756,7 @@ def _update_lint_dependencies(session: Session, /) -> None:
     pyproject.move_dependencies_to_group(["ruff"], "dev")
     if not has_dependency(pyproject, "ruff"):
         pyproject.add_dependency(ruff, group="dev")
+    require_minimum_version(pyproject, "ruff", _MIN_RUFF_VERSION, group="dev")
 
 
 def _update_vscode_settings(session: Session, /) -> None:
