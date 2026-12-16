@@ -94,7 +94,11 @@ def ruff_repo(
 
         [tool.ruff]
         select = ["E"]
-        ignore = ["D203", "if-else-block-instead-of-if-exp", "suspicious-eval-usage"]
+        ignore = [
+            "D203",
+            "if-else-block-instead-of-if-exp",
+            "suspicious-eval-usage",
+        ]
 
         [tool.ruff.lint.per-file-ignores]
         "callbacks.py" = ["unused-method-argument"]
