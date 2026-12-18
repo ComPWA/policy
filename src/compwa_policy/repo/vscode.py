@@ -53,6 +53,7 @@ def _update_extensions(session: Session, /) -> None:
         "travisillig.vscode-json-stable-stringify",
         unwanted=True,
     )
+    vscode.remove_extension_recommendation(session, "stkb.rewrap")
     vscode.remove_extension_recommendation(session, "tyriar.sort-lines", unwanted=True)
     # cspell:enable
 
@@ -94,7 +95,6 @@ def _update_settings(
         {
             "[git-commit]": {
                 "editor.rulers": [72],
-                "rewrap.wrappingColumn": 72,
             },
             "[json]": {
                 "editor.wordWrap": "on",
@@ -120,7 +120,6 @@ def _update_settings(
             session,
             {
                 "python.defaultInterpreterPath": python_path,
-                "rewrap.wrappingColumn": 88,
             },
         )
         if CONFIG_PATH.envrc.exists():
@@ -130,6 +129,7 @@ def _update_settings(
 
 
 def _remove_outdated_settings(session: Session, /) -> None:
+    vscode.remove_settings(session, {"[git-commit]": {"rewrap.wrappingColumn"}})
     outdated_settings = [
         "editor.rulers",
         "githubPullRequests.telemetry.enabled",
@@ -145,6 +145,7 @@ def _remove_outdated_settings(session: Session, /) -> None:
         "python.linting.pydocstyleEnabled",
         "python.linting.pylamaEnabled",
         "python.linting.pylintEnabled",
+        "rewrap.wrappingColumn",
         "telemetry.enableCrashReporter",
         "telemetry.enableTelemetry",
     ]
