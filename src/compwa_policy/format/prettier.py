@@ -29,6 +29,7 @@ __VSCODE_EXTENSION_NAME = "esbenp.prettier-vscode"
         CONFIG_PATH.vscode_extensions,
         CONFIG_PATH.pixi_lock,
     ],
+    tool="prettier",
 )
 def check(session: Session, _args: Arguments, _ctx: CheckContext) -> None:
     remove_badge(session, pattern=r"\[!\[.*\]\(.*prettier.*\)\]\(.*prettier.*\)\n?")

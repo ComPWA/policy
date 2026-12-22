@@ -50,8 +50,9 @@ with open(
         CONFIG_PATH.vscode_extensions,
         "cspell.json",
     ],
+    tool="cspell",
 )
-def check(session: Session, args: Arguments, _: CheckContext) -> None:
+def check(session: Session, _args: Arguments, _: CheckContext) -> None:
     remove_badge(session, __BADGE_PATTERN)
     precommit = session.precommit
     rename_file(session, "cspell.json", str(CONFIG_PATH.cspell))
@@ -63,8 +64,7 @@ def check(session: Session, args: Arguments, _: CheckContext) -> None:
         _remove_configuration(session)
     else:
         _update_precommit_repo(precommit)
-        if not args.no_cspell_update:
-            session.changelog += _update_config_content()
+        session.changelog += _update_config_content()
         session.changelog += _sort_config_entries()
         vscode.add_extension_recommendation(session, __VSCODE_EXTENSION_NAME)
 
