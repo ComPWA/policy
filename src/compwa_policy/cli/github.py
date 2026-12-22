@@ -25,6 +25,7 @@ from compwa_policy.cli._options import (
     NoVersionBranches,
     PytestSingleThreaded,
     Python,
+    ReadthedocsUpload,
     ReleaseNameTemplate,
     RepoName,
     RepoOrganization,
@@ -37,7 +38,7 @@ from compwa_policy.cli._options import (
 )
 
 
-def github(  # ruff: ignore[too-many-positional-arguments]
+def github(  # ruff: ignore[too-many-positional-parameters]
     python: Python = None,
     dev_python_version: DevPythonVersion = None,
     allow_labels: AllowLabels = None,
@@ -45,6 +46,7 @@ def github(  # ruff: ignore[too-many-positional-arguments]
     no_github_actions: NoGithubActions = None,
     allow_deprecated_workflows: AllowDeprecatedWorkflows = None,
     github_pages: GithubPages = None,
+    readthedocs_upload: ReadthedocsUpload = None,
     keep_pr_linting: KeepPrLinting = None,
     macos_python_version: MacosPythonVersion = None,
     macos_runner: MacosRunner = None,
@@ -77,6 +79,7 @@ def github(  # ruff: ignore[too-many-positional-arguments]
         no_github_actions=no_github_actions,
         allow_deprecated_workflows=allow_deprecated_workflows,
         github_pages=github_pages,
+        readthedocs_upload=readthedocs_upload,
         keep_pr_linting=keep_pr_linting,
         macos_python_version=macos_python_version,
         macos_runner=macos_runner,

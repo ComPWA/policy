@@ -5,6 +5,7 @@ from textwrap import dedent
 import pytest
 
 from compwa_policy.python.ty import (
+    _has_inline_script_metadata,
     _remove_ty,
     _update_configuration,
     _update_precommit_config,
@@ -56,6 +57,47 @@ def describe_update_configuration():
             _update_configuration(pyproject)
         assert any("Removed tool.ty.rules" in m for m in pyproject.changelog)
         assert "unused-ignore-comment" not in pyproject.get_table("tool.ty.rules")
+
+    def sets_script_project_manager(tmp_path: Path):
+        pyproject_path = _write_pyproject(tmp_path, "[project]\nname = 'x'\n")
+        with ModifiablePyproject.load(pyproject_path) as pyproject:
+            _update_configuration(pyproject, has_scripts=True)
+        project_manager = pyproject.get_table("tool.ty.project-manager")
+        assert project_manager["script"] == "uv"
+
+    def removes_script_project_manager_without_scripts(tmp_path: Path):
+        pyproject_path = _write_pyproject(
+            tmp_path,
+            """
+            [tool.ty.project-manager]
+            script = "uv"
+            """,
+        )
+        with ModifiablePyproject.load(pyproject_path) as pyproject:
+            _update_configuration(pyproject, has_scripts=False)
+        assert not pyproject.has_table("tool.ty.project-manager")
+
+
+def describe_has_inline_script_metadata():
+    @pytest.mark.parametrize(
+        ("content", "expected"),
+        [
+            ("# /// script\n# dependencies = []\n# ///\n", True),
+            ("print('# /// script')\n", False),
+        ],
+        ids=["script", "string-literal"],
+    )
+    def detects_script_block(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        git_init,
+        content: str,
+        expected: bool,
+    ):
+        monkeypatch.chdir(tmp_path)
+        git_init(tmp_path)
+        (tmp_path / "script.py").write_text(content)
+        assert _has_inline_script_metadata() is expected
 
 
 def describe_update_precommit_config():
@@ -188,6 +230,21 @@ def describe_update_vscode_settings():
         extensions = json.loads((vscode_dir / "extensions.json").read_text())
         assert "astral-sh.ty" not in extensions.get("recommendations", [])
 
+    @pytest.mark.parametrize("has_scripts", [True, False])
+    def removes_use_uv_setting_with_scripts(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, has_scripts: bool
+    ):
+        monkeypatch.chdir(tmp_path)
+        vscode_dir = tmp_path / ".vscode"
+        vscode_dir.mkdir()
+        (vscode_dir / "settings.json").write_text(
+            json.dumps({"ty.experimental.useUv": "off"})
+        )
+        with Session() as session:
+            _update_vscode_settings(session, {"ty"}, has_scripts=has_scripts)
+        settings = json.loads((vscode_dir / "settings.json").read_text())
+        assert ("ty.experimental.useUv" in settings) is not has_scripts
+
 
 def describe_remove_ty():
     def removes_config_and_hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -235,9 +292,11 @@ def describe_check():
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         run_check,
+        git_init,
         group: str | None,
     ):
         monkeypatch.chdir(tmp_path)
+        git_init(tmp_path)
         _write_pyproject(
             tmp_path,
             f"""\
@@ -263,10 +322,53 @@ def describe_check():
         extensions = json.loads((tmp_path / ".vscode" / "extensions.json").read_text())
         assert "astral-sh.ty" in extensions["recommendations"]
 
+    @pytest.mark.parametrize(
+        "dependencies",
+        [
+            ("[]", ["ty>=1.0.0"]),
+            ('["ty"]', ["ty>=1.0.0"]),
+            ('["ty>=0.0.1"]', ["ty>=0.0.1,>=1.0.0"]),
+            ('["ty>=1.2"]', ["ty>=1.2"]),
+        ],
+        ids=["missing", "unpinned", "too-low", "sufficient"],
+    )
+    def requires_ty_1_with_scripts(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        run_check,
+        git_init,
+        dependencies: tuple[str, list[str]],
+    ):
+        existing, expected = dependencies
+        monkeypatch.chdir(tmp_path)
+        git_init(tmp_path)
+        _write_pyproject(
+            tmp_path,
+            f"""\
+            [project]
+            name = "x"
+
+            [dependency-groups]
+            dev = {existing}
+            """,
+        )
+        (tmp_path / "script.py").write_text(
+            "# /// script\n# dependencies = []\n# ///\n"
+        )
+        precommit_path = _write_precommit(tmp_path, "repos: []\n")
+        precommit = ModifiablePrecommit.load(precommit_path)
+        with Session.load(precommit) as session:
+            run_check(check, session, type_checker={"ty"})
+        with ModifiablePyproject.load(tmp_path / "pyproject.toml") as pyproject:
+            assert list(pyproject.get_table("dependency-groups")["dev"]) == expected
+            project_manager = pyproject.get_table("tool.ty.project-manager")
+            assert project_manager["script"] == "uv"
+
     def removes_ty_when_not_selected(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run_check
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run_check, git_init
     ):
         monkeypatch.chdir(tmp_path)
+        git_init(tmp_path)
         _write_pyproject(
             tmp_path,
             '[project]\nname = "x"\n\n[tool.ty.rules]\ndivision-by-zero = "warn"\n',

@@ -13,9 +13,10 @@ from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 from compwa_policy import _to_list
 from compwa_policy.characterization import has_documentation, has_notebooks
 from compwa_policy.config import DEFAULT_DEV_PYTHON_VERSION
-from compwa_policy.utilities import COMPWA_POLICY_DIR, CONFIG_PATH, vscode
+from compwa_policy.utilities import COMPWA_POLICY_DIR, CONFIG_PATH
 from compwa_policy.utilities.check_hook import check_hook
 from compwa_policy.utilities.pyproject import PythonVersion, has_pyproject_package_name
+from compwa_policy.utilities.readme import replace_badge
 from compwa_policy.utilities.yaml import create_prettier_round_trip_yaml
 
 if TYPE_CHECKING:
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
         CONFIG_PATH.codecov,
         CONFIG_PATH.precommit,
         CONFIG_PATH.pyproject,
+        CONFIG_PATH.readme,
         CONFIG_PATH.readthedocs,
         ".python-version",
     ],
@@ -63,6 +65,7 @@ def check(session: Session, args: Arguments, ctx: CheckContext) -> None:
         ctx.doc_apt_packages,
         ctx.environment_variables,
         args.github_pages,
+        args.readthedocs_upload,
         args.macos_python_version,
         args.macos_runner,
         args.ubuntu_runner,
@@ -81,7 +84,6 @@ def check(session: Session, args: Arguments, ctx: CheckContext) -> None:
         )
     if not args.keep_pr_linting and "pr-linting.yml" not in keep:
         copy_workflow_file(session, filename="pr-linting.yml", repository=repository)
-    _recommend_vscode_extension(session)
 
 
 def _update_cd_workflow(  # ruff: ignore[complex-structure]
@@ -137,7 +139,7 @@ def _update_cd_workflow(  # ruff: ignore[complex-structure]
     session.changelog += remove_workflow("milestone.yml")
 
 
-def _update_ci_workflow(  # ruff: ignore[too-many-positional-arguments]
+def _update_ci_workflow(  # ruff: ignore[too-many-positional-parameters]
     session: Session,
     keep_workflow: set[str],
     /,
@@ -145,6 +147,7 @@ def _update_ci_workflow(  # ruff: ignore[too-many-positional-arguments]
     doc_apt_packages: list[str],
     environment_variables: dict[str, str],
     github_pages: bool,
+    readthedocs_upload: bool,
     macos_python_version: PythonVersion | None,
     macos_runner: MacosRunnerLabel | None,
     ubuntu_runner: UbuntuRunnerLabel | None,
@@ -164,6 +167,7 @@ def _update_ci_workflow(  # ruff: ignore[too-many-positional-arguments]
             doc_apt_packages,
             environment_variables,
             github_pages,
+            readthedocs_upload,
             macos_python_version,
             macos_runner,
             ubuntu_runner,
@@ -206,6 +210,22 @@ def _update_ci_workflow(  # ruff: ignore[too-many-positional-arguments]
     if "clean-caches.yml" not in keep_workflow:
         copy_workflow_file(session, filename="clean-caches.yml", repository=repository)
     session.changelog += _remove_workflows(keep_workflow, "clean-cache.yml")
+    if (CONFIG_PATH.github_workflow_dir / "ci.yml").exists():
+        _update_ci_badge(session, repository)
+
+
+def _update_ci_badge(session: Session, repository: str) -> None:
+    """Make the CI badge in the README reflect only the main branch.
+
+    Without a branch filter, the badge shows the latest CI run on any branch, so a
+    failing pull request turns it red.
+    """
+    url = f"https://github.com/{repository}"
+    replace_badge(
+        session,
+        pattern=rf"\[!\[[^\]]*\]\({re.escape(url)}/(?:workflows/CI|actions/workflows/ci\.yml)/badge\.svg[^)]*\)\]\([^)]*\)",
+        badge=f"[![CI status]({url}/actions/workflows/ci.yml/badge.svg?branch=main)]({url}/actions/workflows/ci.yml?query=branch%3Amain)",
+    )
 
 
 def __preserve_custom_jobs(expected: dict, existing: dict, filename: str) -> None:
@@ -224,12 +244,13 @@ def __preserve_custom_jobs(expected: dict, existing: dict, filename: str) -> Non
     jobs.update(sorted_jobs)
 
 
-def _get_ci_workflow(  # ruff: ignore[too-many-positional-arguments]
+def _get_ci_workflow(  # ruff: ignore[too-many-positional-parameters]
     path: Path,
     precommit: Precommit,
     doc_apt_packages: list[str],
     environment_variables: dict[str, str],
     github_pages: bool,
+    readthedocs_upload: bool,
     macos_python_version: PythonVersion | None,
     macos_runner: MacosRunnerLabel | None,
     ubuntu_runner: UbuntuRunnerLabel | None,
@@ -243,7 +264,9 @@ def _get_ci_workflow(  # ruff: ignore[too-many-positional-arguments]
     yaml = create_prettier_round_trip_yaml()
     config = yaml.load(path)
     __update_env_section(config, environment_variables)
-    __update_doc_section(config, doc_apt_packages, python_version, github_pages)
+    __update_doc_section(
+        config, doc_apt_packages, python_version, github_pages, readthedocs_upload
+    )
     __update_pytest_section(
         config,
         macos_python_version,
@@ -274,6 +297,7 @@ def __update_doc_section(
     apt_packages: list[str],
     python_version: PythonVersion,
     github_pages: bool,
+    readthedocs_upload: bool,
 ) -> None:
     if has_documentation():
         with_section = {}
@@ -281,13 +305,27 @@ def __update_doc_section(
             with_section["python-version"] = DoubleQuotedScalarString(python_version)
         if apt_packages:
             with_section["apt-packages"] = " ".join(apt_packages)
-        if not CONFIG_PATH.readthedocs.exists() or github_pages:
+        hosted_on_readthedocs = CONFIG_PATH.readthedocs.exists() or readthedocs_upload
+        if not hosted_on_readthedocs or github_pages:
             with_section["gh-pages"] = True
+        if readthedocs_upload:
+            with_section["readthedocs-upload"] = True
+            __add_readthedocs_upload_trigger(config)
         if with_section:
             config["jobs"]["doc"]["with"] = with_section
         __update_with_section(config, job_name="doc")
+        if readthedocs_upload:
+            config["jobs"]["doc"]["secrets"] = {
+                "readthedocs-token": "${{ secrets.READTHEDOCS_TOKEN }}"
+            }
     else:
         del config["jobs"]["doc"]
+
+
+def __add_readthedocs_upload_trigger(config: CommentedMap) -> None:
+    """Run CI on tag pushes, so that tags and ``stable`` are uploaded too."""
+    push = config["on"]["push"]
+    push["tags"] = [DoubleQuotedScalarString("*")]
 
 
 def __update_style_section(
@@ -437,21 +475,6 @@ def __remove_constraint_pinning(content: str) -> str:
         repl="",
         string=content,
     )
-
-
-def _recommend_vscode_extension(session: Session, /) -> None:
-    if not CONFIG_PATH.github_workflow_dir.exists():
-        return
-    # cspell:ignore cschleiden
-    vscode.remove_extension_recommendation(session, "cschleiden.vscode-github-actions")
-    vscode.add_extension_recommendation(session, "github.vscode-github-actions")
-    vscode.add_extension_recommendation(session, "github.vscode-pull-request-github")
-    ci_workflow = CONFIG_PATH.github_workflow_dir / "ci.yml"
-    if ci_workflow.exists():
-        action_settings = {
-            "github-actions.workflows.pinned.workflows": [ci_workflow.as_posix()],
-        }
-        vscode.update_settings(session, action_settings)
 
 
 _USES_PATTERN = re.compile(

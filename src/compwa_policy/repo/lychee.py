@@ -8,13 +8,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import tomlkit
-from packaging.requirements import Requirement
-from packaging.version import Version
 
 from compwa_policy.utilities import CONFIG_PATH
 from compwa_policy.utilities.check_hook import check_hook
 from compwa_policy.utilities.match import git_ls_files
-from compwa_policy.utilities.pyproject import ModifiablePyproject
+from compwa_policy.utilities.pyproject import (
+    ModifiablePyproject,
+    require_minimum_version,
+)
 from compwa_policy.utilities.toml import to_toml_array
 
 if TYPE_CHECKING:
@@ -168,36 +169,4 @@ def _add_extensions(
 
 
 def require_lychee(config: ModifiablePyproject, /, group: str) -> None:
-    groups = config.get_table("dependency-groups", fallback={})
-    visited: set[str] = set()
-
-    def update(group_name: str) -> bool:
-        if group_name in visited:
-            return False
-        visited.add(group_name)
-        dependencies = groups.get(group_name, [])
-        found = False
-        for index, dependency in enumerate(dependencies):
-            if not isinstance(dependency, str):
-                found = update(dependency["include-group"]) or found
-                continue
-            requirement = Requirement(dependency)
-            if requirement.name != "lychee-bin":
-                continue
-            found = True
-            if any(
-                spec.operator in {">=", ">", "~=", "=="}
-                and Version(spec.version.rstrip(".*")) >= Version("0.24.0")
-                for spec in requirement.specifier
-            ):
-                continue
-            separator = "," if requirement.specifier else ""
-            requirement.specifier = type(requirement.specifier)(
-                f"{requirement.specifier}{separator}>=0.24.0"
-            )
-            dependencies[index] = str(requirement)
-            config.changelog.append("Required lychee-bin>=0.24.0")
-        return found
-
-    if not update(group):
-        config.add_dependency("lychee-bin>=0.24.0", group=group)
+    require_minimum_version(config, "lychee-bin", "0.24.0", group)

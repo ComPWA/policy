@@ -50,6 +50,7 @@ def _run_main(
     doc_apt_packages: list[str] | None = None,
     environment_variables: dict[str, str] | None = None,
     github_pages: bool = False,
+    readthedocs_upload: bool = False,
     keep_workflow: set[str] | None = None,
     macos_python_version: PythonVersion | None = None,
     macos_runner: MacosRunnerLabel | None = None,
@@ -75,6 +76,7 @@ def _run_main(
             doc_apt_packages=doc_apt_packages or [],
             environment_variables=environment_variables or {},
             github_pages=github_pages,
+            readthedocs_upload=readthedocs_upload,
             keep_pr_linting=False,
             keep_workflow=keep_workflow or set(),
             macos_python_version=macos_python_version,
@@ -146,6 +148,33 @@ def describe_check():
         assert not _run_main(run_check)
         assert cd_path.read_text() == content
 
+    @pytest.mark.parametrize(
+        "badge",
+        [
+            "[![CI status](https://github.com/ComPWA/my-package/workflows/CI/badge.svg)](https://github.com/ComPWA/my-package/actions?query=branch%3Amain+workflow%3ACI)",
+            "[![CI](https://github.com/ComPWA/my-package/actions/workflows/ci.yml/badge.svg)](https://github.com/ComPWA/my-package/actions/workflows/ci.yml)",
+        ],
+        ids=["legacy", "unfiltered"],
+    )
+    def filters_ci_badge_on_main_branch(workflows_repo: Path, run_check, badge: str):
+        readme = workflows_repo / "README.md"
+        readme.write_text(f"# My package\n\n{badge}\n")
+        assert _run_main(run_check)
+        expected = dedent("""\
+            # My package
+
+            [![CI status](https://github.com/ComPWA/my-package/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ComPWA/my-package/actions/workflows/ci.yml?query=branch%3Amain)
+        """)
+        assert readme.read_text() == expected
+        assert not _run_main(run_check)
+        assert readme.read_text() == expected
+
+    def does_not_add_ci_badge(workflows_repo: Path, run_check):
+        readme = workflows_repo / "README.md"
+        readme.write_text("# My package\n")
+        _run_main(run_check)
+        assert readme.read_text() == "# My package\n"
+
     def creates_workflows(workflows_repo: Path, run_check):
         changes = _run_main(run_check)
         assert changes
@@ -169,6 +198,14 @@ def describe_check():
         ci = (workflows_repo / _WORKFLOW_DIR / "ci.yml").read_text()
         assert "graphviz" in ci
         assert "PYTHONHASHSEED" in ci
+
+    def uploads_to_readthedocs(workflows_repo: Path, run_check):
+        _run_main(run_check, readthedocs_upload=True)
+        ci = (workflows_repo / _WORKFLOW_DIR / "ci.yml").read_text()
+        assert "readthedocs-upload: true" in ci
+        assert "readthedocs-token: ${{ secrets.READTHEDOCS_TOKEN }}" in ci
+        assert "gh-pages" not in ci
+        assert "tags:" in ci
 
     @pytest.mark.parametrize("macos_python_version", ["3.12", "disable"])
     def sets_runner_images(workflows_repo: Path, run_check, macos_python_version):
@@ -204,6 +241,7 @@ def describe_check():
         test_inputs = ci["jobs"]["test"]["with"]
         assert "macos-runner" not in test_inputs
         assert "ubuntu-runner" not in test_inputs
+        assert cd["jobs"]["build"]["runs-on"] == "ubuntu-26.04"
         assert cd["jobs"]["pypi"]["runs-on"] == "ubuntu-26.04"
 
     def skips_cd_workflow(workflows_repo: Path, run_check):
