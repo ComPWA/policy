@@ -40,7 +40,7 @@ class _ModifiableJsonResource(ModifiableResource):
     def load(cls) -> Self:
         if not cls.path.exists():
             return cls({}, exists=False)
-        with cls.path.open() as stream:
+        with cls.path.open(encoding="utf-8") as stream:
             return cls(json.load(stream), exists=True)
 
     @property
@@ -230,7 +230,7 @@ def _remove_keys(obj: T, keys: RemovedKeys) -> T:
     if not keys:
         return obj
     if isinstance(obj, list):
-        return [k for k in obj if k not in keys]  # ty:ignore[invalid-return-type]
+        return [k for k in obj if k not in keys]  # ty:ignore[invalid-explicit-return]
     if isinstance(obj, dict):
         if isinstance(keys, dict):
             new_dict = {}
@@ -245,10 +245,10 @@ def _remove_keys(obj: T, keys: RemovedKeys) -> T:
                 ):
                     continue
                 new_dict[key] = _remove_keys(value, keys.get(key, {}))
-            return new_dict  # ty:ignore[invalid-return-type]
+            return new_dict  # ty:ignore[invalid-explicit-return]
         if isinstance(keys, abc.Iterable) and not isinstance(keys, str):
             removed_keys = set(keys)
-            return {k: v for k, v in obj.items() if k not in removed_keys}  # ty:ignore[invalid-return-type]
+            return {k: v for k, v in obj.items() if k not in removed_keys}  # ty:ignore[invalid-explicit-return]
         msg = f"Invalid type for removed keys: {type(keys)}"
         raise TypeError(msg)
     return obj
@@ -291,9 +291,9 @@ def _update_dict_recursively(old: dict, new: dict, sort: bool = False) -> dict:
 
 def _determine_new_value(old: V, new: V, sort: bool = False) -> V:
     if isinstance(old, dict) and isinstance(new, dict):
-        return _update_dict_recursively(old, new, sort)  # ty:ignore[invalid-return-type]
+        return _update_dict_recursively(old, new, sort)  # ty:ignore[invalid-explicit-return]
     if isinstance(old, list) and isinstance(new, list):
-        return sorted({*old, *new})  # ty:ignore[invalid-return-type]
+        return sorted({*old, *new})  # ty:ignore[invalid-explicit-return]
     return new
 
 
@@ -327,7 +327,7 @@ def __add_extension(extension_name: str, key: str) -> Changelog:
 def __remove_extension(extension_name: str, key: str) -> Changelog:
     if not CONFIG_PATH.vscode_extensions.exists():
         return []
-    with open(CONFIG_PATH.vscode_extensions) as stream:
+    with open(CONFIG_PATH.vscode_extensions, encoding="utf-8") as stream:
         config = json.load(stream)
     recommended_extensions = _to_lower(config.get(key, []))
     extension_name = extension_name.lower()
@@ -352,7 +352,7 @@ def _to_lower(lst: list[str]) -> list[str]:
 
 
 def _dump_config(config: dict, path: Path) -> None:
-    with open(path, "w") as stream:
+    with open(path, "w", encoding="utf-8", newline="\n") as stream:
         json.dump(config, stream, ensure_ascii=False, indent=2, sort_keys=True)
         stream.write("\n")
 
@@ -361,5 +361,5 @@ def __load_config(path: Path, create: bool = False) -> dict:
     if not path.exists() and create:
         path.parent.mkdir(exist_ok=True)
         return {}
-    with open(path) as stream:
+    with open(path, encoding="utf-8") as stream:
         return json.load(stream)

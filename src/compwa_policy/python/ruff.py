@@ -6,6 +6,7 @@ import os
 from collections import abc
 from typing import TYPE_CHECKING, Any
 
+from packaging.version import InvalidVersion, Version
 from ruamel.yaml import YAML
 from setuptools import find_packages
 
@@ -17,6 +18,7 @@ from compwa_policy.utilities import (
     vscode,
 )
 from compwa_policy.utilities.check_hook import check_hook
+from compwa_policy.utilities.match import is_committed
 from compwa_policy.utilities.precommit.getters import find_hook
 from compwa_policy.utilities.precommit.struct import Hook, Repo
 from compwa_policy.utilities.pyproject import (
@@ -25,6 +27,7 @@ from compwa_policy.utilities.pyproject import (
     complies_with_subset,
     has_dependency,
     has_pyproject_package_name,
+    require_minimum_version,
 )
 from compwa_policy.utilities.readme import add_badge, remove_badge
 from compwa_policy.utilities.toml import to_toml_array
@@ -40,6 +43,25 @@ if TYPE_CHECKING:
     from compwa_policy.utilities.collections import ExplicitCollection
     from compwa_policy.utilities.precommit import ModifiablePrecommit
     from compwa_policy.utilities.session import Session
+
+
+_MIN_RUFF_VERSION = "0.17.7"
+_RENAMED_RULES = {
+    "boolean-type-hint-positional-argument": "boolean-annotated-positional-parameter",
+    "if-else-block-instead-of-if-exp": "if-else-assignment-to-same-variable",
+    "incorrect-blank-line-before-class": "incorrect-blank-line-before-class-docstring",
+    "missing-dashed-underline-after-section": "missing-docstring-section-underline",
+    "missing-section-name-colon": "docstring-section-name-without-colon",
+    "multi-line-summary-second-line": "multiline-docstring-summary-on-first-line",
+    "no-self-use": "unused-self",
+    "read-whole-file": "manual-path-read",
+    "redefined-loop-name": "redefined-for-or-with-target",
+    "suspicious-eval-usage": "eval",
+    "too-many-arguments": "too-many-parameters",
+    "too-many-positional-arguments": "too-many-positional-parameters",
+    "unused-method-argument": "unused-method-parameter",
+    "write-whole-file": "manual-path-write",
+}
 
 
 @check_hook(
@@ -99,7 +121,7 @@ def _remove_black(session: Session, /) -> None:
     )
     __remove_tool_table(pyproject, "black")
     pyproject.remove_dependency("black", ignored_sections=["doc", "notebooks", "test"])
-    remove_badge(session, badge_pattern=r".*https://github\.com/psf.*/black.*")
+    remove_badge(session, pattern=r".*https://github\.com/psf.*/black.*")
     precommit.remove_hook("black-jupyter")
     precommit.remove_hook("blacken-docs")
     vscode.remove_settings(session, ["black-formatter.importStrategy"])
@@ -236,7 +258,7 @@ def _update_ruff_config(
     __update_ruff_format_settings(pyproject)
     __update_ruff_lint_settings(pyproject)
     __update_per_file_ignores(pyproject, has_notebooks)
-    __remove_deprecated_rules(pyproject)
+    __update_rule_names(pyproject)
     if has_notebooks:
         __update_flake8_builtins(pyproject)
         __update_flake8_comprehensions_builtins(pyproject)
@@ -298,13 +320,17 @@ def ___get_src_directories() -> list[str]:
         "src",
         "tests",
     )
-    directories = tuple(
-        path
-        for path in expected_directories
-        if os.path.exists(path)
-        if os.path.isdir(path)
-    )
+    directories = tuple(filter(___is_repo_directory, expected_directories))
     return to_toml_array(sorted(directories))
+
+
+def ___is_repo_directory(path: str) -> bool:
+    """Check if a directory contains files that are not ignored by Git.
+
+    Directories that only contain ignored files, such as :file:`__pycache__` left behind
+    after switching branches, are not part of the repository.
+    """
+    return is_committed(f"{path}/", untracked=True)
 
 
 def __update_ruff_format_settings(pyproject: ModifiablePyproject) -> None:
@@ -322,21 +348,22 @@ def __update_ruff_format_settings(pyproject: ModifiablePyproject) -> None:
 def __update_ruff_lint_settings(pyproject: ModifiablePyproject) -> None:
     settings = pyproject.get_table("tool.ruff.lint", create=True)
     ignored_rules = {
-        "any-type",
         "DOC",  # do not check undocumented exceptions
-        "if-else-block-instead-of-if-exp",
-        "incorrect-blank-line-before-class",  # conflicts with D211
+        "PTH",  # do not enforce Path
+        "any-type",
+        "docstring-section-name-without-colon",
+        "if-else-assignment-to-same-variable",
+        "incorrect-blank-line-before-class-docstring",  # conflicts with D211
         "line-too-long",  # line-width already handled by Ruff formatter
         "logging-f-string",
+        "manual-path-read",
+        "manual-path-write",
         "missing-copyright-notice",
-        "missing-dashed-underline-after-section",
-        "missing-section-name-colon",
+        "missing-docstring-section-underline",
         "missing-trailing-comma",
-        "multi-line-summary-second-line",
+        "multiline-docstring-summary-on-first-line",
         "non-empty-init-module",
-        "PTH",  # do not enforce Path
         "pytest-fixture-incorrect-parentheses-style",
-        "read-whole-file",
         "reimplemented-starmap",
         "single-line-implicit-string-concatenation",  # conflicts with formatter
         "undocumented-magic-method",
@@ -344,8 +371,6 @@ def __update_ruff_lint_settings(pyproject: ModifiablePyproject) -> None:
         "undocumented-public-function",
         "undocumented-public-init",
         "undocumented-public-method",
-        "unspecified-encoding",
-        "write-whole-file",
     }
     if "3.6" in pyproject.get_supported_python_versions():
         ignored_rules.add("outdated-version-block")
@@ -407,7 +432,7 @@ def __update_per_file_ignores(
             },
         )
     docs_dir = "docs"
-    if os.path.exists(docs_dir) and os.path.isdir(docs_dir):
+    if ___is_repo_directory(docs_dir):
         key = f"{docs_dir}/*"
         minimal_settings[key] = ___get_per_file_ignores(
             pyproject,
@@ -432,9 +457,7 @@ def __update_per_file_ignores(
     if os.path.exists("setup.py"):
         minimal_settings["setup.py"] = to_toml_array(["undocumented-public-module"])
     for tests_dir in ["benchmarks", "tests"]:
-        if not os.path.exists(tests_dir):
-            continue
-        if not os.path.isdir(tests_dir):
+        if not ___is_repo_directory(tests_dir):
             continue
         key = f"{tests_dir}/*"
         minimal_settings[key] = ___get_per_file_ignores(
@@ -443,15 +466,15 @@ def __update_per_file_ignores(
             expected_ignores={
                 "ANN",  # don't check missing types
                 "assert",
-                "boolean-type-hint-positional-argument",
+                "boolean-annotated-positional-parameter",
                 "D",  # no need for pydocstyle
                 "float-equality-comparison",
                 "implicit-namespace-package",
                 "import-private-name",
                 "magic-value-comparison",
-                "no-self-use",
                 "private-member-access",
                 "T20",  # allow print and pprint
+                "unused-self",
             },
         )
     minimal_settings = {k: v for k, v in minimal_settings.items() if v}
@@ -477,7 +500,7 @@ def ___remove_empty_per_file_ignores(pyproject: ModifiablePyproject) -> None:
     pyproject.changelog.append("Removed empty Ruff per-file ignores")
 
 
-def __remove_deprecated_rules(pyproject: ModifiablePyproject) -> None:
+def __update_rule_names(pyproject: ModifiablePyproject) -> None:
     """https://docs.astral.sh/ruff/rules/."""
     deprecated_rules = {
         "ANN101",
@@ -512,16 +535,16 @@ def __remove_deprecated_rules(pyproject: ModifiablePyproject) -> None:
         if key not in table:
             continue
         rules: set[str] = set(table[key])
-        if not rules & deprecated_rules:
+        updated = {_RENAMED_RULES.get(rule, rule) for rule in rules - deprecated_rules}
+        if updated == rules:
             continue
-        rules -= deprecated_rules
-        if rules:
-            table[key] = to_toml_array(sorted(rules))
+        if updated:
+            table[key] = to_toml_array(sorted(updated))
         else:
             del table[key]
         updated_tables = True
     if updated_tables:
-        msg = "Removed deprecated Ruff rules"
+        msg = "Updated renamed or deprecated Ruff rules"
         pyproject.changelog.append(msg)
 
 
@@ -673,6 +696,16 @@ def _update_precommit_hook(precommit: ModifiablePrecommit) -> None:
         hooks=[lint_hook, format_hook],
     )
     precommit.update_single_hook_repo(expected_repo)
+    repo = precommit.find_repo(expected_repo["repo"])
+    if repo is None:
+        return
+    try:
+        version = Version(repo["rev"])
+    except InvalidVersion:
+        return
+    if version < Version(_MIN_RUFF_VERSION):
+        repo["rev"] = f"v{_MIN_RUFF_VERSION}"
+        precommit.changelog.append(f"Updated Ruff hook to {repo['rev']}")
 
 
 def _sort_imports_on_top(
@@ -727,6 +760,7 @@ def _update_lint_dependencies(session: Session, /) -> None:
     pyproject.move_dependencies_to_group(["ruff"], "dev")
     if not has_dependency(pyproject, "ruff"):
         pyproject.add_dependency(ruff, group="dev")
+    require_minimum_version(pyproject, "ruff", _MIN_RUFF_VERSION, group="dev")
 
 
 def _update_vscode_settings(session: Session, /) -> None:

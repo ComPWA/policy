@@ -17,7 +17,7 @@ from compwa_policy.cli._options import (
 )
 
 
-def python(  # ruff: ignore[too-many-positional-arguments]
+def python(  # ruff: ignore[too-many-positional-parameters]
     python: Python = None,
     dev_python_version: DevPythonVersion = None,
     excluded_python_versions: ExcludedPythonVersions = None,

@@ -65,6 +65,7 @@ class Arguments:
     keep_workflow: set[str] = field(converter=set)
     macos_python_version: PythonVersion | None
     macos_runner: MacosRunnerLabel | None
+    windows_python_version: PythonVersion | None
     no_cd: bool
     no_milestones: bool
     no_pypi: bool
@@ -72,6 +73,7 @@ class Arguments:
     package_manager: PackageManagerChoice
     pytest_single_threaded: bool
     python: bool | None
+    readthedocs_upload: bool
     repo_name: str
     repo_organization: str
     repo_title: str

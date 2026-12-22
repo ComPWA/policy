@@ -40,7 +40,7 @@ def describe_check():
             run_check(check, session)
 
         assert "id: docstrfmt" in path.read_text()
-        settings = pyproject_path.read_text()
+        settings = pyproject_path.read_text(encoding="utf-8")
         assert "[tool.docstrfmt]" in settings
         assert "docstring-trailing-line = false" in settings
         assert "format-python-code-blocks = false" in settings
@@ -83,7 +83,8 @@ def describe_check():
             [tool.docstrfmt]
             docstring-trailing-line = true
             format-python-code-blocks = false
-            """).lstrip()
+            """).lstrip(),
+            encoding="utf-8",
         )
         path = tmp_path / ".pre-commit-config.yaml"
         path.write_text(
@@ -93,15 +94,16 @@ def describe_check():
                 rev: v2.2.1
                 hooks:
                   - id: docstrfmt
-            """).lstrip()
+            """).lstrip(),
+            encoding="utf-8",
         )
-        original = pyproject_path.read_text()
+        original = pyproject_path.read_text(encoding="utf-8")
         precommit = ModifiablePrecommit.load(path)
         with Session.load(precommit) as session:
             run_check(check, session)
 
         assert not precommit.changelog
-        assert pyproject_path.read_text() == original
+        assert pyproject_path.read_text(encoding="utf-8") == original
 
     def removes_hook_and_settings_without_python_files(
         run_check, tmp_path: Path, pyproject_path: Path
@@ -114,7 +116,8 @@ def describe_check():
 
             [tool.docstrfmt]
             docstring-trailing-line = false
-            """).lstrip()
+            """).lstrip(),
+            encoding="utf-8",
         )
         path = tmp_path / ".pre-commit-config.yaml"
         path.write_text(
@@ -124,14 +127,15 @@ def describe_check():
                 rev: v2.2.1
                 hooks:
                   - id: docstrfmt
-            """).lstrip()
+            """).lstrip(),
+            encoding="utf-8",
         )
         precommit = ModifiablePrecommit.load(path)
         with Session.load(precommit) as session:
             run_check(check, session)
 
         assert "docstrfmt" not in path.read_text()
-        assert "docstrfmt" not in pyproject_path.read_text()
+        assert "docstrfmt" not in pyproject_path.read_text(encoding="utf-8")
 
     def preserves_hook_and_settings_when_unmanaged(
         run_check, tmp_path: Path, pyproject_path: Path
@@ -143,7 +147,8 @@ def describe_check():
 
             [tool.docstrfmt]
             docstring-trailing-line = false
-            """).lstrip()
+            """).lstrip(),
+            encoding="utf-8",
         )
         path = tmp_path / ".pre-commit-config.yaml"
         path.write_text(
@@ -156,23 +161,23 @@ def describe_check():
             """).lstrip()
         )
         original_hook = path.read_text()
-        original_settings = pyproject_path.read_text()
+        original_settings = pyproject_path.read_text(encoding="utf-8")
         precommit = ModifiablePrecommit.load(path)
         with Session.load(precommit) as session:
             run_check(check, session, disable={"docstrfmt"})
 
         assert path.read_text() == original_hook
-        assert pyproject_path.read_text() == original_settings
+        assert pyproject_path.read_text(encoding="utf-8") == original_settings
 
     def skips_installation_when_unmanaged(
         run_check, tmp_path: Path, pyproject_path: Path
     ):
         path = tmp_path / ".pre-commit-config.yaml"
         path.write_text("repos: []\n")
-        original_settings = pyproject_path.read_text()
+        original_settings = pyproject_path.read_text(encoding="utf-8")
         precommit = ModifiablePrecommit.load(path)
         with Session.load(precommit) as session:
             run_check(check, session, disable={"docstrfmt"})
 
         assert "docstrfmt" not in path.read_text()
-        assert pyproject_path.read_text() == original_settings
+        assert pyproject_path.read_text(encoding="utf-8") == original_settings

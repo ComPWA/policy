@@ -73,7 +73,7 @@ def _set_sphinx_configuration(config: ReadTheDocs) -> None:
     conf_path = __get_sphinx_config_path()
     if conf_path is None:
         return
-    conf_path = str(conf_path)
+    conf_path = conf_path.as_posix()
     if config.document.get("sphinx", {}).get("configuration", "") != conf_path:
         if "sphinx" not in config.document:
             config.document["sphinx"] = {}
@@ -395,7 +395,7 @@ class ReadTheDocs:
         self.changelog: Changelog = []
         self.source = source
         if isinstance(source, (Path, str)):
-            with open(source) as f:
+            with open(source, encoding="utf-8") as f:
                 self.document = cast("dict", self.__parser.load(f))
         else:
             self.document = cast("dict", self.__parser.load(source))
@@ -404,7 +404,7 @@ class ReadTheDocs:
         if target is None:
             target = self.source
         if isinstance(target, (Path, str)):
-            with open(target, "w") as f:
+            with open(target, "w", encoding="utf-8", newline="\n") as f:
                 self.__parser.dump(self.document, f)
         else:
             target.seek(0)

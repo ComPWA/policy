@@ -14,7 +14,7 @@ from compwa_policy.utilities import COMPWA_POLICY_DIR, CONFIG_PATH, rename_file,
 from compwa_policy.utilities.check_hook import check_hook
 from compwa_policy.utilities.match import filter_patterns
 from compwa_policy.utilities.precommit.struct import Hook, Repo
-from compwa_policy.utilities.readme import add_badge, remove_badge
+from compwa_policy.utilities.readme import remove_badge
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -29,11 +29,13 @@ if TYPE_CHECKING:
 __VSCODE_EXTENSION_NAME = "streetsidesoftware.code-spell-checker"
 
 # cspell:ignore pelling
-__BADGE = "[![Spelling checked](https://img.shields.io/badge/cspell-checked-brightgreen.svg)](https://github.com/streetsidesoftware/cspell/tree/main/packages/cspell)"
+__BADGE_PATTERN = r"\[\!\[[Ss]pelling.*\]\(.*cspell.*\)\]\(.*cspell.*\)\n?"
 __REPO_URL = "https://github.com/streetsidesoftware/cspell-cli"
 
 
-with open(COMPWA_POLICY_DIR / ".template" / CONFIG_PATH.cspell) as __STREAM:
+with open(
+    COMPWA_POLICY_DIR / ".template" / CONFIG_PATH.cspell, encoding="utf-8"
+) as __STREAM:
     __EXPECTED_CONFIG = json.load(__STREAM)
 
 
@@ -51,6 +53,7 @@ with open(COMPWA_POLICY_DIR / ".template" / CONFIG_PATH.cspell) as __STREAM:
     tool="cspell",
 )
 def check(session: Session, _args: Arguments, _: CheckContext) -> None:
+    remove_badge(session, __BADGE_PATTERN)
     precommit = session.precommit
     rename_file(session, "cspell.json", str(CONFIG_PATH.cspell))
     _update_cspell_repo_url(precommit)
@@ -63,14 +66,6 @@ def check(session: Session, _args: Arguments, _: CheckContext) -> None:
         _update_precommit_repo(precommit)
         session.changelog += _update_config_content()
         session.changelog += _sort_config_entries()
-        add_badge(
-            session,
-            badge="[![Spelling checked](https://img.shields.io/badge/cspell-checked-brightgreen.svg)](https://github.com/streetsidesoftware/cspell/tree/main/packages/cspell)",
-        )
-        remove_badge(
-            session,
-            badge_pattern=r"\[\!\[[Ss]pelling.*\]\(.*cspell.*\)\]\(.*master.*cspell\)\n?",
-        )
         vscode.add_extension_recommendation(session, __VSCODE_EXTENSION_NAME)
 
 
@@ -94,12 +89,14 @@ def _remove_configuration(session: Session, /) -> None:
         session.changelog.append(msg)
         return
     if CONFIG_PATH.editorconfig.exists():
-        with open(CONFIG_PATH.editorconfig) as stream:
+        with open(CONFIG_PATH.editorconfig, encoding="utf-8") as stream:
             prettier_ignore_content = stream.readlines()
         expected_line = str(CONFIG_PATH.cspell) + "\n"
         if expected_line in set(prettier_ignore_content):
             prettier_ignore_content.remove(expected_line)
-            with open(CONFIG_PATH.editorconfig, "w") as stream:
+            with open(
+                CONFIG_PATH.editorconfig, "w", encoding="utf-8", newline="\n"
+            ) as stream:
                 stream.writelines(prettier_ignore_content)
             msg = (
                 f'"{CONFIG_PATH.cspell}" in {CONFIG_PATH.editorconfig} is no longer'
@@ -107,7 +104,6 @@ def _remove_configuration(session: Session, /) -> None:
             )
             session.changelog.append(msg)
             return
-    remove_badge(session, r"\[\!\[[Ss]pelling.*\]\(.*cspell.*\)\]\(.*cspell.*\)\n?")
     vscode.remove_extension_recommendation(session, __VSCODE_EXTENSION_NAME)
 
 
@@ -122,7 +118,7 @@ def _update_precommit_repo(precommit: ModifiablePrecommit) -> None:
 
 def _update_config_content() -> Changelog:
     if not CONFIG_PATH.cspell.exists():
-        with open(CONFIG_PATH.cspell, "w") as stream:
+        with open(CONFIG_PATH.cspell, "w", encoding="utf-8", newline="\n") as stream:
             stream.write("{}")
     config = __get_config(CONFIG_PATH.cspell)
     original_config = deepcopy(config)
@@ -223,12 +219,12 @@ def __express_list_of_sections(sections: OrderedCollection[str]) -> str:
 
 
 def __get_config(path: str | Path) -> dict:
-    with open(path) as stream:
+    with open(path, encoding="utf-8") as stream:
         return json.load(stream)
 
 
 def __write_config(config: dict) -> None:
-    with open(CONFIG_PATH.cspell, "w") as stream:
+    with open(CONFIG_PATH.cspell, "w", encoding="utf-8", newline="\n") as stream:
         json.dump(config, stream, indent=2, ensure_ascii=False)
         stream.write("\n")
 

@@ -54,7 +54,8 @@ def update_conda_environment(
     updated |= __update_python_version(python_version, conda_deps)
     updated |= __update_pip_dependencies(python_version, conda_deps)
     if updated:
-        yaml.dump(conda_env, CONFIG_PATH.conda)
+        with open(CONFIG_PATH.conda, "w", encoding="utf-8", newline="\n") as stream:
+            yaml.dump(conda_env, stream)
         msg = f"Updated Conda environment for Python {python_version}"
         session.changelog.append(msg)
 
@@ -94,7 +95,7 @@ def __update_pip_dependencies(version: PythonVersion, conda_deps: CommentedSeq) 
     if constraints_file is None:
         expected_pip = "-e .[dev]"
     else:
-        expected_pip = f"-c {constraints_file} -e .[dev]"
+        expected_pip = f"-c {constraints_file.as_posix()} -e .[dev]"
     if len(pip_deps) and pip_deps[0] != expected_pip:
         pip_deps[0] = PlainScalarString(expected_pip)
         return True

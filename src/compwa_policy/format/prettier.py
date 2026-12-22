@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from compwa_policy.utilities import CONFIG_PATH, vscode
 from compwa_policy.utilities.check_hook import check_hook
-from compwa_policy.utilities.readme import add_badge, remove_badge
+from compwa_policy.utilities.readme import remove_badge
 
 if TYPE_CHECKING:
     from compwa_policy import Arguments
@@ -16,15 +16,7 @@ if TYPE_CHECKING:
     from compwa_policy.utilities.precommit import ModifiablePrecommit
     from compwa_policy.utilities.session import Changelog, Session
 
-# cspell:ignore rettier
 __VSCODE_EXTENSION_NAME = "esbenp.prettier-vscode"
-__BADGE = """
-[![code style: prettier](https://img.shields.io/badge/code_style-prettier-ff69b4.svg?style=flat-square)](https://github.com/prettier/prettier)
-""".strip()
-__BADGE_PATTERN = r"\[\!\[[Pp]rettier.*\]\(.*prettier.*\)\]\(.*prettier.*\)\n?"
-__GENERATED_LOCK_FILES = [
-    "pixi.lock",
-]
 
 
 @check_hook(
@@ -40,11 +32,11 @@ __GENERATED_LOCK_FILES = [
     tool="prettier",
 )
 def check(session: Session, _args: Arguments, _ctx: CheckContext) -> None:
+    remove_badge(session, pattern=r"\[!\[.*\]\(.*prettier.*\)\]\(.*prettier.*\)\n?")
     precommit = session.precommit
     if precommit.find_repo(r".*/(mirrors-)?prettier(-pre-commit)?$") is None:
         _remove_configuration(session)
         return
-    add_badge(session, __BADGE)
     vscode.add_extension_recommendation(session, __VSCODE_EXTENSION_NAME)
     _update_prettier_hook(precommit)
     session.changelog += _update_prettier_ignore()
@@ -69,7 +61,6 @@ def _remove_configuration(session: Session, /) -> None:
         msg = f"Removed redundant configuration files: {removed_paths_str}"
         session.changelog.append(msg)
         return
-    remove_badge(session, __BADGE_PATTERN)
     vscode.remove_extension_recommendation(session, __VSCODE_EXTENSION_NAME)
 
 
@@ -109,7 +100,7 @@ def __remove_forbidden_paths() -> Changelog:
 
 def __insert_expected_paths() -> Changelog:
     existing = __get_existing_lines()
-    obligatory = ["LICENSE", *__GENERATED_LOCK_FILES]
+    obligatory = ["LICENSE", "pixi.lock"]
     obligatory = [p for p in obligatory if os.path.exists(p)]
     expected = [*sorted(set(existing + obligatory) - {""}), ""]
     if expected == [""] and os.path.exists(CONFIG_PATH.prettier_ignore):
@@ -126,11 +117,11 @@ def __insert_expected_paths() -> Changelog:
 def __get_existing_lines() -> list[str]:
     if not os.path.exists(CONFIG_PATH.prettier_ignore):
         return [""]
-    with open(CONFIG_PATH.prettier_ignore) as f:
+    with open(CONFIG_PATH.prettier_ignore, encoding="utf-8") as f:
         return f.read().split("\n")
 
 
 def __write_lines(lines: ExplicitCollection[str]) -> None:
     content = "\n".join(sorted(set(lines) - {""})) + "\n"
-    with open(CONFIG_PATH.prettier_ignore, "w") as f:
+    with open(CONFIG_PATH.prettier_ignore, "w", encoding="utf-8", newline="\n") as f:
         f.write(content)

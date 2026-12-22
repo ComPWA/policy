@@ -23,6 +23,8 @@ import tomli
 import tomli_w
 import tomlkit
 from attrs import field, frozen
+from packaging.requirements import Requirement
+from packaging.version import Version
 
 from compwa_policy.utilities import CONFIG_PATH
 from compwa_policy.utilities.pyproject.getters import (
@@ -37,6 +39,7 @@ from compwa_policy.utilities.pyproject.setters import (
     add_dependency,
     create_sub_table,
     remove_dependency,
+    remove_empty_dependency_groups,
     split_dependency_definition,
 )
 from compwa_policy.utilities.resource import Changelog, ModifiableResource
@@ -161,7 +164,7 @@ class ModifiablePyproject(Pyproject, ModifiableResource):
         """Load a ``pyproject.toml`` file from a file, I/O stream, or `str`."""
         _ = session
         if isinstance(source, Path):
-            with open(source) as stream:
+            with open(source, encoding="utf-8") as stream:
                 document = tomlkit.load(stream)
             return cls(document, source)  # ty:ignore[invalid-argument-type]
         if isinstance(source, str):
@@ -191,6 +194,8 @@ class ModifiablePyproject(Pyproject, ModifiableResource):
         _exc_value: BaseException | None,
         _tb: TracebackType | None,
     ) -> Literal[False]:
+        if _exc_type is None:
+            self.remove_empty_dependency_groups()
         if self._changelog and self._source is not None:
             self.dump(self._source)
         return False
@@ -205,7 +210,7 @@ class ModifiablePyproject(Pyproject, ModifiableResource):
             raise ValueError(msg)
         if isinstance(target, (Path, str)):
             src = self.dumps()
-            with open(target, "w") as stream:
+            with open(target, "w", encoding="utf-8", newline="\n") as stream:
                 stream.write(src)
         elif isinstance(target, io.IOBase):
             current_position = target.tell()
@@ -228,7 +233,7 @@ class ModifiablePyproject(Pyproject, ModifiableResource):
         self.__assert_is_in_context()
         if create:
             create_sub_table(self._document, dotted_header)
-        return super().get_table(dotted_header, fallback=fallback)  # ty:ignore[invalid-return-type]
+        return super().get_table(dotted_header, fallback=fallback)  # ty:ignore[invalid-explicit-return]
 
     def add_dependency(
         self,
@@ -275,6 +280,13 @@ class ModifiablePyproject(Pyproject, ModifiableResource):
             for definition in dict.fromkeys(definitions):
                 self.add_dependency(definition, group=group)
             self._changelog.append(f"Moved {package} to dependency group {group}")
+
+    def remove_empty_dependency_groups(self) -> None:
+        self.__assert_is_in_context()
+        removed = remove_empty_dependency_groups(self._document)
+        if removed:
+            groups = ", ".join(removed)
+            self._changelog.append(f"Removed empty dependency groups: {groups}")
 
     def remove_dependency(
         self,
@@ -368,6 +380,49 @@ def has_pyproject_package_name(session: Session, /) -> bool:
     return pyproject.get_package_name() is not None
 
 
+def require_minimum_version(
+    config: ModifiablePyproject, /, package: str, minimum: str, group: str
+) -> None:
+    """Make the requirement on a package in a dependency group at least ``minimum``.
+
+    Requirements in groups pulled in through ``include-group`` are updated as well. If
+    the group does not list the package, it is added with the lower bound.
+    """
+    groups = config.get_table("dependency-groups", fallback={})
+    visited: set[str] = set()
+
+    def update(group_name: str) -> bool:
+        if group_name in visited:
+            return False
+        visited.add(group_name)
+        dependencies = groups.get(group_name, [])
+        found = False
+        for index, dependency in enumerate(dependencies):
+            if not isinstance(dependency, str):
+                found = update(dependency["include-group"]) or found
+                continue
+            requirement = Requirement(dependency)
+            if requirement.name != package:
+                continue
+            found = True
+            if any(
+                spec.operator in {">=", ">", "~=", "=="}
+                and Version(spec.version.rstrip(".*")) >= Version(minimum)
+                for spec in requirement.specifier
+            ):
+                continue
+            separator = "," if requirement.specifier else ""
+            requirement.specifier = type(requirement.specifier)(
+                f"{requirement.specifier}{separator}>={minimum}"
+            )
+            dependencies[index] = str(requirement)
+            config.changelog.append(f"Required {package}>={minimum}")
+        return found
+
+    if not update(group):
+        config.add_dependency(f"{package}>={minimum}", group=group)
+
+
 def has_dependency(
     pyproject: Pyproject,
     /,
@@ -456,10 +511,10 @@ def load_pyproject_toml(source: IO | Path | str, modifiable: bool) -> PyprojectT
         source.seek(current_position)
         if isinstance(text, bytes):
             text = text.decode()
-        return parser.loads(text)  # ty:ignore[invalid-return-type]
+        return parser.loads(text)  # ty:ignore[invalid-explicit-return]
     if isinstance(source, Path):
-        return parser.loads(source.read_text())  # ty:ignore[invalid-return-type]
+        return parser.loads(source.read_text())  # ty:ignore[invalid-explicit-return]
     if isinstance(source, str):
-        return parser.loads(source)  # ty:ignore[invalid-return-type]
+        return parser.loads(source)  # ty:ignore[invalid-explicit-return]
     msg = f"Source of type {type(source).__name__} is not supported"
     raise TypeError(msg)

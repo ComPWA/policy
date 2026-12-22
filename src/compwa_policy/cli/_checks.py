@@ -41,9 +41,11 @@ from compwa_policy.repo import (
     citation,
     commitlint,
     deprecated,
+    gitattributes,
     gitpod,
     lychee,
     poe,
+    readme,
     readthedocs,
     vscode,
 )
@@ -80,6 +82,7 @@ ALL_GROUPS: frozenset[Group] = frozenset(get_args(Group))
 CHECK_HOOKS = (
     citation.check,
     commitlint.check,
+    gitattributes.check,
     conda.check,
     editorconfig.check,
     labels.check,
@@ -112,6 +115,7 @@ CHECK_HOOKS = (
     precommit.check,
     uv.check,
     cspell.check,
+    readme.check,  # keep last: groups badges added by the hooks above
 )
 CHECK_DEV_FILES_PATTERN = FileSet.union(
     tuple(hook.files for hook in CHECK_HOOKS)
