@@ -18,6 +18,7 @@ from compwa_policy.utilities import (
     vscode,
 )
 from compwa_policy.utilities.check_hook import check_hook
+from compwa_policy.utilities.match import is_committed
 from compwa_policy.utilities.precommit.getters import find_hook
 from compwa_policy.utilities.precommit.struct import Hook, Repo
 from compwa_policy.utilities.pyproject import (
@@ -318,13 +319,17 @@ def ___get_src_directories() -> list[str]:
         "src",
         "tests",
     )
-    directories = tuple(
-        path
-        for path in expected_directories
-        if os.path.exists(path)
-        if os.path.isdir(path)
-    )
+    directories = tuple(filter(___is_repo_directory, expected_directories))
     return to_toml_array(sorted(directories))
+
+
+def ___is_repo_directory(path: str) -> bool:
+    """Check if a directory contains files that are not ignored by Git.
+
+    Directories that only contain ignored files, such as :file:`__pycache__` left behind
+    after switching branches, are not part of the repository.
+    """
+    return is_committed(f"{path}/", untracked=True)
 
 
 def __update_ruff_format_settings(pyproject: ModifiablePyproject) -> None:
@@ -426,7 +431,7 @@ def __update_per_file_ignores(
             },
         )
     docs_dir = "docs"
-    if os.path.exists(docs_dir) and os.path.isdir(docs_dir):
+    if ___is_repo_directory(docs_dir):
         key = f"{docs_dir}/*"
         minimal_settings[key] = ___get_per_file_ignores(
             pyproject,
@@ -451,9 +456,7 @@ def __update_per_file_ignores(
     if os.path.exists("setup.py"):
         minimal_settings["setup.py"] = to_toml_array(["undocumented-public-module"])
     for tests_dir in ["benchmarks", "tests"]:
-        if not os.path.exists(tests_dir):
-            continue
-        if not os.path.isdir(tests_dir):
+        if not ___is_repo_directory(tests_dir):
             continue
         key = f"{tests_dir}/*"
         minimal_settings[key] = ___get_per_file_ignores(
