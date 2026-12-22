@@ -8,6 +8,9 @@
   "[jinja-md][json][jsonc][markdown][yaml]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"
   },
+  "[jinja]": {
+    "editor.wordWrap": "on"
+  },
   "[json]": {
     "editor.wordWrap": "on"
   },

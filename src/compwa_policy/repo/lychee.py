@@ -8,18 +8,20 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import tomlkit
+from packaging.requirements import Requirement
 
 from compwa_policy.utilities import CONFIG_PATH
 from compwa_policy.utilities.check_hook import check_hook
 from compwa_policy.utilities.match import git_ls_files
 from compwa_policy.utilities.pyproject import (
     ModifiablePyproject,
+    raise_lower_bound,
     require_minimum_version,
 )
 from compwa_policy.utilities.toml import to_toml_array
 
 if TYPE_CHECKING:
-    from collections.abc import MutableMapping
+    from collections.abc import Iterable, MutableMapping
 
     from compwa_policy import Arguments
     from compwa_policy.utilities.check_hook import CheckContext
@@ -106,6 +108,21 @@ DEFAULT_EXTENSIONS = (
     "xml",
 )
 """Lychee's default extensions, which an explicit extensions option replaces."""
+LYCHEE_MINIMUM_VERSION = "0.24.0"
+LYCHEE_REQUIREMENT = f"lychee-bin>={LYCHEE_MINIMUM_VERSION}"
+
+
+def uses_lychee(session: Session) -> bool:
+    """Detect lychee configuration or a Poe/Pixi linkcheck task in this session."""
+    if any(Path(name).exists() for name in ("lychee.toml", ".lychee.toml")):
+        return True
+    configs = [session.pyproject] if session.pyproject is not None else []
+    if CONFIG_PATH.pixi_toml.exists():
+        configs.append(session.pixi)
+    return any(
+        config.has_table("tool.lychee") or _has_lychee_task(config)
+        for config in configs
+    )
 
 
 def configure_lychee(
@@ -169,4 +186,31 @@ def _add_extensions(
 
 
 def require_lychee(config: ModifiablePyproject, /, group: str) -> None:
-    require_minimum_version(config, "lychee-bin", "0.24.0", group)
+    require_minimum_version(config, "lychee-bin", LYCHEE_MINIMUM_VERSION, group)
+
+
+def require_lychee_in_with(dependencies: str | Iterable[str] | None) -> list[str]:
+    """Require lychee in the ``with`` dependencies of a Poe task executor.
+
+    >>> require_lychee_in_with(None)
+    ['lychee-bin>=0.24.0']
+    >>> require_lychee_in_with("sphinx")
+    ['sphinx', 'lychee-bin>=0.24.0']
+    >>> require_lychee_in_with(["lychee-bin>=0.20,<1"])
+    ['lychee-bin<1,>=0.20,>=0.24.0']
+    >>> require_lychee_in_with(["lychee-bin>=0.25"])
+    ['lychee-bin>=0.25']
+    """
+    if dependencies is None:
+        dependencies = []
+    elif isinstance(dependencies, str):
+        dependencies = [dependencies]
+    required = [
+        raise_lower_bound(dependency, LYCHEE_MINIMUM_VERSION)
+        if Requirement(dependency).name == "lychee-bin"
+        else dependency
+        for dependency in dependencies
+    ]
+    if not any(Requirement(dependency).name == "lychee-bin" for dependency in required):
+        required.append(LYCHEE_REQUIREMENT)
+    return required

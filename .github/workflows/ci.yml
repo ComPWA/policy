@@ -20,20 +20,47 @@ on:
 
 jobs:
   doc:
-    uses: ComPWA/actions/.github/workflows/ci-docs.yml@588d066e5319c158d8ebc23b9699f19b7c68c641 # v4.2.2
+    uses: ComPWA/actions/.github/workflows/ci-docs.yml@7150110ef7f69ea312892c430a08aafda407078e
     permissions:
       pages: write
       id-token: write
     with:
       gh-pages: true
+  linkcheck:
+    uses: ComPWA/actions/.github/workflows/ci-linkcheck.yml@7150110ef7f69ea312892c430a08aafda407078e
   style:
-    uses: ComPWA/actions/.github/workflows/style.yml@588d066e5319c158d8ebc23b9699f19b7c68c641 # v4.2.2
-  test:
-    uses: ComPWA/actions/.github/workflows/test.yml@588d066e5319c158d8ebc23b9699f19b7c68c641 # v4.2.2
+    uses: ComPWA/actions/.github/workflows/style.yml@7150110ef7f69ea312892c430a08aafda407078e
     with:
-      coverage-python-version: "3.14"
-      macos-python-version: "3.11"
-      macos-runner: macos-26
+      autofix-ci: true
+      hooks: "check-dev-files self-check tombi-format tombi-lint ty"
+  test:
+    uses: ComPWA/actions/.github/workflows/test.yml@7150110ef7f69ea312892c430a08aafda407078e
+    with:
+      matrix: |
+        {
+          "python-version": [
+            "3.11",
+            "3.12",
+            "3.13",
+            "3.15"
+          ],
+          "runs-on": [
+            "ubuntu-26.04"
+          ],
+          "include": [
+            {
+              "codecov": "codecov",
+              "python-version": "3.14",
+              "runs-on": "ubuntu-26.04"
+            },
+            {
+              "python-version": "3.11",
+              "runs-on": "macos-26"
+            },
+            {
+              "python-version": "3.14",
+              "runs-on": "windows-latest"
+            }
+          ]
+        }
       multithreaded: false
-      ubuntu-runner: ubuntu-26.04
-      windows-python-version: "3.14"

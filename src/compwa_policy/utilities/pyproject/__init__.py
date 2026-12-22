@@ -401,26 +401,39 @@ def require_minimum_version(
             if not isinstance(dependency, str):
                 found = update(dependency["include-group"]) or found
                 continue
-            requirement = Requirement(dependency)
-            if requirement.name != package:
+            if Requirement(dependency).name != package:
                 continue
             found = True
-            if any(
-                spec.operator in {">=", ">", "~=", "=="}
-                and Version(spec.version.rstrip(".*")) >= Version(minimum)
-                for spec in requirement.specifier
-            ):
-                continue
-            separator = "," if requirement.specifier else ""
-            requirement.specifier = type(requirement.specifier)(
-                f"{requirement.specifier}{separator}>={minimum}"
-            )
-            dependencies[index] = str(requirement)
-            config.changelog.append(f"Required {package}>={minimum}")
+            required = raise_lower_bound(dependency, minimum)
+            if required != dependency:
+                dependencies[index] = required
+                config.changelog.append(f"Required {package}>={minimum}")
         return found
 
     if not update(group):
         config.add_dependency(f"{package}>={minimum}", group=group)
+
+
+def raise_lower_bound(dependency: str, minimum: str) -> str:
+    """Make a requirement at least ``minimum``, unless its lower bound is already higher.
+
+    >>> raise_lower_bound("ruff", "0.9")
+    'ruff>=0.9'
+    >>> raise_lower_bound("ruff>=0.10", "0.9")
+    'ruff>=0.10'
+    """
+    requirement = Requirement(dependency)
+    if any(
+        spec.operator in {">=", ">", "~=", "=="}
+        and Version(spec.version.rstrip(".*")) >= Version(minimum)
+        for spec in requirement.specifier
+    ):
+        return dependency
+    separator = "," if requirement.specifier else ""
+    requirement.specifier = type(requirement.specifier)(
+        f"{requirement.specifier}{separator}>={minimum}"
+    )
+    return str(requirement)
 
 
 def has_dependency(
