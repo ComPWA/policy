@@ -20,22 +20,21 @@ on:
 
 jobs:
   doc:
-    uses: ComPWA/actions/.github/workflows/ci-docs.yml@847c8b2dea7471eea5ebe9918f71d7441aa58ca0
+    uses: ComPWA/actions/.github/workflows/ci-docs.yml@7150110ef7f69ea312892c430a08aafda407078e
     permissions:
       pages: write
       id-token: write
     with:
       gh-pages: true
   linkcheck:
-    uses: ComPWA/actions/.github/workflows/ci-linkcheck.yml@847c8b2dea7471eea5ebe9918f71d7441aa58ca0
+    uses: ComPWA/actions/.github/workflows/ci-linkcheck.yml@7150110ef7f69ea312892c430a08aafda407078e
   style:
-    secrets:
-      token: ${{ secrets.PAT }}
-    uses: ComPWA/actions/.github/workflows/style.yml@847c8b2dea7471eea5ebe9918f71d7441aa58ca0
+    uses: ComPWA/actions/.github/workflows/style.yml@7150110ef7f69ea312892c430a08aafda407078e
     with:
+      autofix-ci: true
       hooks: "check-dev-files self-check tombi-format tombi-lint ty"
   test:
-    uses: ComPWA/actions/.github/workflows/test.yml@847c8b2dea7471eea5ebe9918f71d7441aa58ca0
+    uses: ComPWA/actions/.github/workflows/test.yml@7150110ef7f69ea312892c430a08aafda407078e
     with:
       matrix: |
         {
@@ -56,7 +55,11 @@ jobs:
             },
             {
               "python-version": "3.11",
-              "runs-on": "macos-15"
+              "runs-on": "macos-26"
+            },
+            {
+              "python-version": "3.14",
+              "runs-on": "windows-latest"
             }
           ]
         }

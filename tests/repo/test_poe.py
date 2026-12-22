@@ -12,7 +12,6 @@ from compwa_policy.repo.poe import (
     _check_no_uv_run,
     _migrate_style_task_to_prek,
     _migrate_tasks_to_groups,
-    _remove_empty_dependency_groups,
     _remove_undefined_executor_groups,
     _set_all_task,
     _set_doc_fail_on_warning,
@@ -543,29 +542,6 @@ def describe_check():
         ]
 
 
-def describe_remove_empty_dependency_groups():
-    @pytest.mark.parametrize(
-        ("groups", "expected"),
-        [
-            ('dev = ["ruff"]', {"dev": ["ruff"]}),
-            ('dev = ["ruff"]\ndoc = []', {"dev": ["ruff"]}),
-            (
-                'dev = [{ include-group = "doc" }, "ruff"]\ndoc = []',
-                {"dev": ["ruff"]},
-            ),
-            ('dev = [{ include-group = "doc" }]\ndoc = []', None),
-        ],
-        ids=["no-empty-group", "empty-group", "included-group", "cascade"],
-    )
-    def removes_empty_groups(groups: str, expected: dict | None, tmp_path: Path):
-        config_path = tmp_path / "pyproject.toml"
-        config_path.write_text(f"[dependency-groups]\n{groups}\n")
-        with ModifiablePyproject.load(config_path) as pyproject:
-            _remove_empty_dependency_groups(pyproject)
-        result = Pyproject.load(config_path)
-        assert result.get_table("dependency-groups", fallback=None) == expected
-
-
 def describe_remove_undefined_executor_groups():
     def removes_undefined_groups(tmp_path: Path):
         config_path = tmp_path / "pyproject.toml"
@@ -945,6 +921,30 @@ def describe_set_upgrade_task():
         assert task["imports"] == ["pathlib", "subprocess"]
         assert task["assert"] is True
 
+    def uses_expression_uv_upgrade_for_script_lock(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        git_init: Callable[[Path], None],
+        git_add: Callable[[Path], None],
+    ):
+        git_init(tmp_path)
+        (tmp_path / "uv.lock").touch()
+        scripts = tmp_path / "scripts"
+        scripts.mkdir()
+        (scripts / "bench.py").touch()
+        (scripts / "bench.py.lock").touch()
+        git_add(tmp_path)
+        monkeypatch.chdir(tmp_path)
+
+        pyproject_path = tmp_path / "pyproject.toml"
+        pyproject_path.write_text("[tool.poe.tasks]\n", encoding="utf-8", newline="\n")
+        with ModifiablePyproject.load(pyproject_path) as pyproject:
+            _set_upgrade_task(pyproject, package_manager="uv")
+
+        task = pyproject.get_table("tool.poe.tasks._upgrade-uv")
+        assert "cmd" not in task
+        assert "--script" in task["expr"]
+
     def is_idempotent_after_dumping_tombi_spaced_inline_tables(
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -1014,6 +1014,26 @@ def describe_set_upgrade_task():
         task = Pyproject.load(config_path).get_table("tool.poe.tasks._upgrade-julia")
         assert "git ls-files" in task["cmd"]
         assert "Pkg.activate(project)" in task["cmd"]
+
+    def upgrades_pluto_notebooks(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        git_init: Callable[[Path], None],
+        git_add: Callable[[Path], None],
+    ):
+        git_init(tmp_path)
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "notebook.jl").write_text("### A Pluto.jl notebook ###\n")
+        config_path = tmp_path / "pyproject.toml"
+        config_path.write_text("[tool.poe.tasks]\n")
+        git_add(tmp_path)
+
+        with ModifiablePyproject.load(config_path) as pyproject:
+            _set_upgrade_task(pyproject, package_manager="uv")
+
+        tasks = Pyproject.load(config_path).get_table("tool.poe.tasks")
+        assert tasks["upgrade"]["parallel"] == ["_upgrade-uv", "_upgrade-pluto"]
+        assert "Pluto.update_notebook_environment" in tasks["_upgrade-pluto"]["cmd"]
 
 
 def test_migrate_tasks_to_groups_without_empty_headers():

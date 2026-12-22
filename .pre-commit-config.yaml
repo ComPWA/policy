@@ -26,6 +26,7 @@ repos:
             (.*/)?_quarto\.yml|
             (.*/)?Manifest\.toml|
             (.*/)?requirements.*\.(in|txt)|
+            (.*/)?uv\.lock|
             .*\.toml|
             \.binder/.*|
             \.constraints/.*|
@@ -86,7 +87,7 @@ repos:
           )$
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.4
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         args: [--fix]
@@ -112,19 +113,19 @@ repos:
       - id: trailing-whitespace
 
   - repo: https://github.com/tombi-toml/tombi-pre-commit
-    rev: v1.11.1
+    rev: v1.12.1
     hooks:
       - id: tombi-format
       - id: tombi-lint
         args: [--error-on-warnings]
 
   - repo: https://github.com/ComPWA/prettier-pre-commit
-    rev: v3.9.10
+    rev: v3.10.3
     hooks:
       - id: prettier
 
   - repo: https://github.com/streetsidesoftware/cspell-cli
-    rev: v10.4.0
+    rev: v10.7.0
     hooks:
       - id: cspell
 
@@ -145,7 +146,7 @@ repos:
           )$
 
   - repo: https://github.com/astral-sh/ty-pre-commit
-    rev: v0.0.99
+    rev: v1.5.0
     hooks:
       - id: ty
         args: [--group=types, --no-default-groups]

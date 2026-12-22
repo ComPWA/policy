@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 def format_config(
-    input: Path | io.TextIOBase | str,  # ruff: ignore[builtin-argument-shadowing]
+    input: Path | io.TextIOBase | str,  # ruff: ignore[builtin-parameter-shadowing]
     output: Path | io.TextIOBase | str,
     additional_rules: Iterable[Callable[[str], str]] | None = None,
 ) -> None:
@@ -64,7 +64,7 @@ def write_config(cfg: ConfigParser, output: Path | io.TextIOBase | str) -> None:
     if isinstance(output, io.TextIOBase):
         cfg.write(output)
     elif isinstance(output, (Path, str)):
-        with open(output) as stream:
+        with open(output, encoding="utf-8") as stream:
             cfg.write(stream)
     else:
         msg = f"Cannot write a {ConfigParser.__name__} to a {type(output).__name__}"

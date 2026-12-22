@@ -9,12 +9,15 @@ from typing import TYPE_CHECKING, Any
 
 import tomlkit
 from packaging.requirements import Requirement
-from packaging.version import Version
 
 from compwa_policy.utilities import CONFIG_PATH
 from compwa_policy.utilities.check_hook import check_hook
 from compwa_policy.utilities.match import git_ls_files
-from compwa_policy.utilities.pyproject import ModifiablePyproject
+from compwa_policy.utilities.pyproject import (
+    ModifiablePyproject,
+    raise_lower_bound,
+    require_minimum_version,
+)
 from compwa_policy.utilities.toml import to_toml_array
 
 if TYPE_CHECKING:
@@ -146,9 +149,9 @@ def configure_lychee(
 
 def _configure_standalone(extra_extensions: set[str], changelog: Changelog) -> None:
     path = Path("lychee.toml")
-    document = tomlkit.loads(path.read_text() if path.exists() else "")
+    document = tomlkit.loads(path.read_text(encoding="utf-8") if path.exists() else "")
     if _configure_table(document, extra_extensions):
-        path.write_text(tomlkit.dumps(document))
+        path.write_text(tomlkit.dumps(document), encoding="utf-8", newline="\n")
         changelog.append("Configured lychee.toml")
 
 
@@ -183,30 +186,7 @@ def _add_extensions(
 
 
 def require_lychee(config: ModifiablePyproject, /, group: str) -> None:
-    groups = config.get_table("dependency-groups", fallback={})
-    visited: set[str] = set()
-
-    def update(group_name: str) -> bool:
-        if group_name in visited:
-            return False
-        visited.add(group_name)
-        dependencies = groups.get(group_name, [])
-        found = False
-        for index, dependency in enumerate(dependencies):
-            if not isinstance(dependency, str):
-                found = update(dependency["include-group"]) or found
-                continue
-            if Requirement(dependency).name != "lychee-bin":
-                continue
-            found = True
-            required = _require_minimum_version(dependency)
-            if required != dependency:
-                dependencies[index] = required
-                config.changelog.append(f"Required {LYCHEE_REQUIREMENT}")
-        return found
-
-    if not update(group):
-        config.add_dependency(LYCHEE_REQUIREMENT, group=group)
+    require_minimum_version(config, "lychee-bin", LYCHEE_MINIMUM_VERSION, group)
 
 
 def require_lychee_in_with(dependencies: str | Iterable[str] | None) -> list[str]:
@@ -226,7 +206,7 @@ def require_lychee_in_with(dependencies: str | Iterable[str] | None) -> list[str
     elif isinstance(dependencies, str):
         dependencies = [dependencies]
     required = [
-        _require_minimum_version(dependency)
+        raise_lower_bound(dependency, LYCHEE_MINIMUM_VERSION)
         if Requirement(dependency).name == "lychee-bin"
         else dependency
         for dependency in dependencies
@@ -234,18 +214,3 @@ def require_lychee_in_with(dependencies: str | Iterable[str] | None) -> list[str
     if not any(Requirement(dependency).name == "lychee-bin" for dependency in required):
         required.append(LYCHEE_REQUIREMENT)
     return required
-
-
-def _require_minimum_version(dependency: str) -> str:
-    requirement = Requirement(dependency)
-    if any(
-        spec.operator in {">=", ">", "~=", "=="}
-        and Version(spec.version.rstrip(".*")) >= Version(LYCHEE_MINIMUM_VERSION)
-        for spec in requirement.specifier
-    ):
-        return dependency
-    separator = "," if requirement.specifier else ""
-    requirement.specifier = type(requirement.specifier)(
-        f"{requirement.specifier}{separator}>={LYCHEE_MINIMUM_VERSION}"
-    )
-    return str(requirement)

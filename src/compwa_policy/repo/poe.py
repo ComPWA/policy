@@ -20,11 +20,13 @@ from compwa_policy.repo.lychee import (
     require_lychee_in_with,
 )
 from compwa_policy.repo.upgrade import (
+    PLUTO_UPGRADE_COMMAND,
     UV_UPGRADE_EXPRESSION,
     UV_UPGRADE_IMPORTS,
     get_julia_manifest_paths,
     get_julia_upgrade_command,
-    has_nested_uv_lock,
+    has_multiple_uv_locks,
+    has_pluto_notebooks,
     migrate_precommit_style_command,
 )
 from compwa_policy.utilities import CONFIG_PATH, remove_lines
@@ -295,42 +297,18 @@ def _remove_lychee_from_doc_group(pyproject: ModifiablePyproject, /) -> list[str
 
 
 def _remove_unused_dependency_groups(pyproject: ModifiablePyproject, /) -> None:
-    _remove_empty_dependency_groups(pyproject)
+    pyproject.remove_empty_dependency_groups()
     if pyproject.has_table("tool.poe"):
         _remove_undefined_executor_groups(pyproject)
-
-
-def _remove_empty_dependency_groups(pyproject: ModifiablePyproject, /) -> None:
-    """Remove empty dependency groups and the ``include-group`` entries to them.
-
-    Removing an ``include-group`` entry can leave another group empty, so this repeats
-    until no empty group remains.
-    """
-    if not pyproject.has_table("dependency-groups"):
-        return
-    groups = pyproject.get_table("dependency-groups")
-    while empty_groups := [name for name, deps in groups.items() if not deps]:
-        for name in empty_groups:
-            del groups[name]
-            msg = f"Removed empty {name} dependency group from {CONFIG_PATH.pyproject}"
-            pyproject.changelog.append(msg)
-        for dependencies in groups.values():
-            for dependency in list(dependencies):
-                if isinstance(dependency, Mapping) and (
-                    dependency.get("include-group") in empty_groups
-                ):
-                    dependencies.remove(dependency)
-    if not groups:
-        del pyproject._document["dependency-groups"]  # ruff: ignore[private-member-access]
 
 
 def _remove_undefined_executor_groups(pyproject: ModifiablePyproject, /) -> None:
     """Remove dependency groups that are not defined from Poe uv executors.
 
     The uv executor fails when it selects or deselects an undefined dependency group,
-    for instance one that :func:`_remove_empty_dependency_groups` removed. An executor
-    that becomes empty is removed as well, so that the task falls back to the executor
-    of its task group or the global executor.
+    for instance one that :meth:`.ModifiablePyproject.remove_empty_dependency_groups`
+    removed. An executor that becomes empty is removed as well, so that the task falls
+    back to the executor of its task group or the global executor.
     """
     defined_groups = set(pyproject.get_table("dependency-groups", fallback={}))
     poe_table = pyproject.get_table("tool.poe")
@@ -682,27 +660,13 @@ def _set_upgrade_task(
     pyproject: ModifiablePyproject, package_manager: PackageManagerChoice
 ) -> None:
     tasks = pyproject.get_table("tool.poe.tasks")
-    helper_tasks = {}
-    if is_committed(".pre-commit-config.yaml"):
-        helper_tasks["_upgrade-precommit"] = {
-            "cmd": "prek autoupdate",
-            "executor": to_inline_table({"type": "simple"}),
-        }
-    if "uv" in package_manager:
-        helper_tasks["_upgrade-uv"] = _get_uv_upgrade_task()
-    if "pixi" in package_manager:
-        helper_tasks["_upgrade-pixi"] = {
-            "cmd": "pixi update",
-            "executor": to_inline_table({"type": "simple"}),
-        }
-    julia_task = _get_julia_upgrade_task()
-    if julia_task is not None:
-        helper_tasks["_upgrade-julia"] = julia_task
+    helper_tasks = _get_upgrade_helper_tasks(package_manager)
     helper_names = {
         "_upgrade-precommit",
         "_upgrade-uv",
         "_upgrade-pixi",
         "_upgrade-julia",
+        "_upgrade-pluto",
     }
     if not helper_tasks:
         removed = {"upgrade", *helper_names} & tasks.keys()
@@ -729,6 +693,31 @@ def _set_upgrade_task(
         pyproject.changelog.append(msg)
 
 
+def _get_upgrade_helper_tasks(
+    package_manager: PackageManagerChoice,
+) -> dict[str, dict[str, Any]]:
+    helper_tasks: dict[str, dict[str, Any]] = {}
+    if is_committed(".pre-commit-config.yaml"):
+        helper_tasks["_upgrade-precommit"] = {
+            "cmd": "prek autoupdate",
+            "executor": to_inline_table({"type": "simple"}),
+        }
+    if "uv" in package_manager:
+        helper_tasks["_upgrade-uv"] = _get_uv_upgrade_task()
+    if "pixi" in package_manager:
+        helper_tasks["_upgrade-pixi"] = {
+            "cmd": "pixi update",
+            "executor": to_inline_table({"type": "simple"}),
+        }
+    julia_task = _get_julia_upgrade_task()
+    if julia_task is not None:
+        helper_tasks["_upgrade-julia"] = julia_task
+    pluto_task = _get_pluto_upgrade_task()
+    if pluto_task is not None:
+        helper_tasks["_upgrade-pluto"] = pluto_task
+    return helper_tasks
+
+
 def _unwrap_toml(value: Any) -> Any:
     """Recursively convert Tomlkit items into formatting-independent Python values."""
     if isinstance(value, Mapping):
@@ -737,6 +726,15 @@ def _unwrap_toml(value: Any) -> Any:
         return [_unwrap_toml(item) for item in value]
     unwrap = getattr(value, "unwrap", None)
     return unwrap() if unwrap is not None else value
+
+
+def _get_pluto_upgrade_task() -> dict[str, Any] | None:
+    if not has_pluto_notebooks():
+        return None
+    return {
+        "cmd": to_multiline_string(PLUTO_UPGRADE_COMMAND),
+        "executor": to_inline_table({"type": "simple"}),
+    }
 
 
 def _get_julia_upgrade_task() -> dict[str, Any] | None:
@@ -754,7 +752,7 @@ def _get_julia_upgrade_task() -> dict[str, Any] | None:
 
 def _get_uv_upgrade_task() -> dict[str, Any]:
     task: dict[str, Any] = {}
-    if has_nested_uv_lock():
+    if has_multiple_uv_locks():
         task.update({
             "expr": to_multiline_string(UV_UPGRADE_EXPRESSION),
             "imports": to_toml_array(UV_UPGRADE_IMPORTS, multiline=False),
