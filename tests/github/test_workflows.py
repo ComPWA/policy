@@ -2,7 +2,7 @@ import io
 import re
 from collections.abc import Callable
 from pathlib import Path
-from textwrap import dedent
+from textwrap import dedent, indent
 
 import pytest
 
@@ -50,6 +50,7 @@ def _run_main(
     doc_apt_packages: list[str] | None = None,
     environment_variables: dict[str, str] | None = None,
     github_pages: bool = False,
+    readthedocs_upload: bool = False,
     keep_workflow: set[str] | None = None,
     macos_python_version: PythonVersion | None = None,
     macos_runner: MacosRunnerLabel | None = None,
@@ -64,6 +65,7 @@ def _run_main(
     single_threaded: bool = False,
     skip_tests: list[str] | None = None,
     ubuntu_runner: UbuntuRunnerLabel | None = None,
+    windows_python_version: PythonVersion | None = None,
 ) -> list[str]:
     with Session.load(_precommit(precommit_content)) as session:
         run_check(
@@ -74,6 +76,7 @@ def _run_main(
             doc_apt_packages=doc_apt_packages or [],
             environment_variables=environment_variables or {},
             github_pages=github_pages,
+            readthedocs_upload=readthedocs_upload,
             keep_pr_linting=False,
             keep_workflow=keep_workflow or set(),
             macos_python_version=macos_python_version,
@@ -88,11 +91,26 @@ def _run_main(
             pytest_single_threaded=single_threaded,
             ci_skipped_tests=",".join(skip_tests or []),
             ubuntu_runner=ubuntu_runner,
+            windows_python_version=windows_python_version,
         )
         return session.collect_changes()
 
 
 def describe_check():
+    @pytest.mark.parametrize("windows_python_version", [None, "3.14"])
+    def configures_optional_windows_job(
+        workflows_repo: Path, run_check, windows_python_version: PythonVersion | None
+    ):
+        _run_main(run_check, windows_python_version=windows_python_version)
+        yaml = create_prettier_round_trip_yaml()
+        ci = yaml.load(workflows_repo / _WORKFLOW_DIR / "ci.yml")
+        inputs = ci["jobs"]["test"].get("with", {})
+        if windows_python_version is None:
+            assert "windows-python-version" not in inputs
+        else:
+            assert inputs["windows-python-version"] == windows_python_version
+        assert not _run_main(run_check, windows_python_version=windows_python_version)
+
     @pytest.mark.parametrize("existing", [False, True], ids=["new", "migration"])
     def grants_version_branch_permissions_without_secrets(
         workflows_repo: Path, run_check, existing: bool
@@ -130,6 +148,33 @@ def describe_check():
         assert not _run_main(run_check)
         assert cd_path.read_text() == content
 
+    @pytest.mark.parametrize(
+        "badge",
+        [
+            "[![CI status](https://github.com/ComPWA/my-package/workflows/CI/badge.svg)](https://github.com/ComPWA/my-package/actions?query=branch%3Amain+workflow%3ACI)",
+            "[![CI](https://github.com/ComPWA/my-package/actions/workflows/ci.yml/badge.svg)](https://github.com/ComPWA/my-package/actions/workflows/ci.yml)",
+        ],
+        ids=["legacy", "unfiltered"],
+    )
+    def filters_ci_badge_on_main_branch(workflows_repo: Path, run_check, badge: str):
+        readme = workflows_repo / "README.md"
+        readme.write_text(f"# My package\n\n{badge}\n")
+        assert _run_main(run_check)
+        expected = dedent("""\
+            # My package
+
+            [![CI status](https://github.com/ComPWA/my-package/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ComPWA/my-package/actions/workflows/ci.yml?query=branch%3Amain)
+        """)
+        assert readme.read_text() == expected
+        assert not _run_main(run_check)
+        assert readme.read_text() == expected
+
+    def does_not_add_ci_badge(workflows_repo: Path, run_check):
+        readme = workflows_repo / "README.md"
+        readme.write_text("# My package\n")
+        _run_main(run_check)
+        assert readme.read_text() == "# My package\n"
+
     def creates_workflows(workflows_repo: Path, run_check):
         changes = _run_main(run_check)
         assert changes
@@ -153,6 +198,14 @@ def describe_check():
         ci = (workflows_repo / _WORKFLOW_DIR / "ci.yml").read_text()
         assert "graphviz" in ci
         assert "PYTHONHASHSEED" in ci
+
+    def uploads_to_readthedocs(workflows_repo: Path, run_check):
+        _run_main(run_check, readthedocs_upload=True)
+        ci = (workflows_repo / _WORKFLOW_DIR / "ci.yml").read_text()
+        assert "readthedocs-upload: true" in ci
+        assert "readthedocs-token: ${{ secrets.READTHEDOCS_TOKEN }}" in ci
+        assert "gh-pages" not in ci
+        assert "tags:" in ci
 
     @pytest.mark.parametrize("macos_python_version", ["3.12", "disable"])
     def sets_runner_images(workflows_repo: Path, run_check, macos_python_version):
@@ -247,10 +300,37 @@ def describe_check():
     def preserves_custom_ci_jobs(workflows_repo: Path, run_check):
         _run_main(run_check)
         ci_path = workflows_repo / _WORKFLOW_DIR / "ci.yml"
-        custom_job = "  preview:\n    needs: doc\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo preview\n"
+        custom_job = indent(
+            dedent("""\
+                upload:
+                  needs: doc
+                  runs-on: ubuntu-24.04
+                  steps:
+                    - run: echo upload
+            """),
+            "  ",
+        )
         ci_path.write_text(ci_path.read_text() + custom_job)
         assert not _run_main(run_check)
         assert ci_path.read_text().endswith(custom_job)
+
+    def sorts_ci_jobs_alphabetically(workflows_repo: Path, run_check):
+        _run_main(run_check)
+        ci_path = workflows_repo / _WORKFLOW_DIR / "ci.yml"
+        custom_job = indent(
+            dedent("""\
+                linkcheck:
+                  runs-on: ubuntu-24.04
+                  steps:
+                    - run: lychee .
+            """),
+            "  ",
+        )
+        ci_path.write_text(ci_path.read_text() + custom_job)
+        assert _run_main(run_check)
+        ci = ci_path.read_text()
+        assert ci.index("  doc:") < ci.index("  linkcheck:") < ci.index("  style:")
+        assert not _run_main(run_check)
 
     def removes_dropped_template_ci_jobs(workflows_repo: Path, run_check):
         _run_main(run_check)
@@ -309,10 +389,10 @@ def describe_autofix_ci():
             assert autofix["jobs"]["autofix"]["with"] == {"python-version": "3.12"}
 
     @pytest.mark.usefixtures("workflows_repo")
-    def disables_precommit_ci_autofix(run_check):
+    def reenables_precommit_ci_autofix(run_check):
         precommit = dedent("""\
             ci:
-              autofix_prs: true
+              autofix_prs: false
               skip: [ty]
             repos: []
         """)
@@ -377,7 +457,7 @@ def describe_action_pins():
             pinned[filename] = re.sub(
                 r"@[^\s#]+", "@0123456789abcdef # pinned", path.read_text()
             )
-            path.write_text(pinned[filename])
+            path.write_text(pinned[filename], encoding="utf-8", newline="\n")
         changes = _run_main(run_check)
         assert not changes  # pins alone must not trigger an update
         for filename, content in pinned.items():
@@ -389,6 +469,6 @@ def describe_action_pins():
         ci_path = workflows_repo / _WORKFLOW_DIR / "ci.yml"
         assert 'coverage-python-version: "3.14"' in ci_path.read_text()
         pinned = re.sub(r"@[^\s#]+", "@0123456789abcdef # pinned", ci_path.read_text())
-        ci_path.write_text(pinned)
+        ci_path.write_text(pinned, encoding="utf-8", newline="\n")
         assert not _run_main(run_check)
         assert ci_path.read_text() == pinned

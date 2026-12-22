@@ -9,10 +9,12 @@ from compwa_policy.characterization import uses_quarto
 from compwa_policy.env.pixi._helpers import has_pixi_config
 from compwa_policy.repo.lychee import configure_lychee
 from compwa_policy.repo.upgrade import (
+    PLUTO_UPGRADE_COMMAND,
     get_julia_manifest_paths,
     get_julia_upgrade_command,
     get_uv_upgrade_script,
-    has_nested_uv_lock,
+    has_multiple_uv_locks,
+    has_pluto_notebooks,
     migrate_precommit_style_command,
 )
 from compwa_policy.utilities import CONFIG_PATH, add_to_gitignore, append_safe, vscode
@@ -220,7 +222,7 @@ def _define_minimal_project(
 def _import_conda_dependencies(config: ModifiablePyproject) -> None:
     if not CONFIG_PATH.conda.exists():
         return
-    with CONFIG_PATH.conda.open() as stream:
+    with CONFIG_PATH.conda.open(encoding="utf-8") as stream:
         conda = yaml.safe_load(stream)
     conda_dependencies = conda.get("dependencies", [])
     if not conda_dependencies:
@@ -268,7 +270,7 @@ def __to_pixi_dependency(conda_dependency: str) -> tuple[str, str]:
 def _import_conda_environment(config: ModifiablePyproject) -> None:
     if not CONFIG_PATH.conda.exists():
         return
-    with CONFIG_PATH.conda.open() as stream:
+    with CONFIG_PATH.conda.open(encoding="utf-8") as stream:
         conda = yaml.safe_load(stream)
     conda_variables = {k: str(v) for k, v in conda.get("variables", {}).items()}
     if not conda_variables:
@@ -404,11 +406,16 @@ def _set_upgrade_task(
     manifest_paths = get_julia_manifest_paths()
     if manifest_paths:
         helper_tasks["_upgrade-julia"] = _get_julia_upgrade_task(manifest_paths)
+    if has_pluto_notebooks():
+        helper_tasks["_upgrade-pluto"] = {
+            "cmd": to_multiline_string(PLUTO_UPGRADE_COMMAND)
+        }
     helper_names = {
         "_upgrade-pixi",
         "_upgrade-precommit",
         "_upgrade-uv",
         "_upgrade-julia",
+        "_upgrade-pluto",
     }
     expected = {
         "depends-on": to_toml_array(helper_tasks),
@@ -424,7 +431,7 @@ def _set_upgrade_task(
 
 
 def _get_uv_upgrade_task() -> dict[str, Any]:
-    if not has_nested_uv_lock():
+    if not has_multiple_uv_locks():
         return {"cmd": "uv lock --upgrade"}
     script = get_uv_upgrade_script()
     return {

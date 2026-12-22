@@ -58,7 +58,7 @@ def _merge_mypy_into_pyproject(pyproject: ModifiablePyproject) -> None:
     old_config_path = ".mypy.ini"
     if not os.path.exists(old_config_path):
         return
-    with open(old_config_path) as stream:
+    with open(old_config_path, encoding="utf-8") as stream:
         original_contents = stream.read()
     toml_str = Translator().translate(original_contents, profile_name=old_config_path)
     mypy_config = tomli.loads(toml_str)
@@ -79,10 +79,7 @@ def _remove_mypy(session: Session, /) -> None:
         pyproject.changelog.append("Removed mypy configuration table")
     pyproject.remove_dependency("mypy")
     precommit.remove_hook("mypy")
-    remove_badge(
-        session,
-        badge_pattern=r"\[\!\[.*[Mm]ypy.*\]\(.*mypy.*\)\]\(.*mypy.*\)\n?",
-    )
+    remove_badge(session, pattern=r"\[\!\[.*[Mm]ypy.*\]\(.*mypy.*\)\]\(.*mypy.*\)\n?")
 
 
 def _update_precommit_config(precommit: ModifiablePrecommit) -> None:

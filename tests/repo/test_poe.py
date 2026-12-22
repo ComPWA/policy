@@ -806,6 +806,30 @@ def describe_set_upgrade_task():
         assert task["imports"] == ["pathlib", "subprocess"]
         assert task["assert"] is True
 
+    def uses_expression_uv_upgrade_for_script_lock(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        git_init: Callable[[Path], None],
+        git_add: Callable[[Path], None],
+    ):
+        git_init(tmp_path)
+        (tmp_path / "uv.lock").touch()
+        scripts = tmp_path / "scripts"
+        scripts.mkdir()
+        (scripts / "bench.py").touch()
+        (scripts / "bench.py.lock").touch()
+        git_add(tmp_path)
+        monkeypatch.chdir(tmp_path)
+
+        pyproject_path = tmp_path / "pyproject.toml"
+        pyproject_path.write_text("[tool.poe.tasks]\n", encoding="utf-8", newline="\n")
+        with ModifiablePyproject.load(pyproject_path) as pyproject:
+            _set_upgrade_task(pyproject, package_manager="uv")
+
+        task = pyproject.get_table("tool.poe.tasks._upgrade-uv")
+        assert "cmd" not in task
+        assert "--script" in task["expr"]
+
     def is_idempotent_after_dumping_tombi_spaced_inline_tables(
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -875,6 +899,26 @@ def describe_set_upgrade_task():
         task = Pyproject.load(config_path).get_table("tool.poe.tasks._upgrade-julia")
         assert "git ls-files" in task["cmd"]
         assert "Pkg.activate(project)" in task["cmd"]
+
+    def upgrades_pluto_notebooks(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        git_init: Callable[[Path], None],
+        git_add: Callable[[Path], None],
+    ):
+        git_init(tmp_path)
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "notebook.jl").write_text("### A Pluto.jl notebook ###\n")
+        config_path = tmp_path / "pyproject.toml"
+        config_path.write_text("[tool.poe.tasks]\n")
+        git_add(tmp_path)
+
+        with ModifiablePyproject.load(config_path) as pyproject:
+            _set_upgrade_task(pyproject, package_manager="uv")
+
+        tasks = Pyproject.load(config_path).get_table("tool.poe.tasks")
+        assert tasks["upgrade"]["parallel"] == ["_upgrade-uv", "_upgrade-pluto"]
+        assert "Pluto.update_notebook_environment" in tasks["_upgrade-pluto"]["cmd"]
 
 
 def test_migrate_tasks_to_groups_without_empty_headers():

@@ -157,6 +157,32 @@ def describe_check():
         result = json.loads((tmp_path / ".cspell.json").read_text())
         assert result["words"] == ["apple", "zebra"]
 
+    def removes_badge_from_readme(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run_check
+    ):
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "README.md").write_text(
+            dedent("""\
+                # Title
+
+                [![Spelling checked](https://img.shields.io/badge/cspell-checked-brightgreen.svg)](https://github.com/streetsidesoftware/cspell/tree/main/packages/cspell)
+            """)
+        )
+        (tmp_path / ".cspell.json").write_text("{}")
+        config = _write_precommit(
+            tmp_path,
+            """
+            repos:
+              - repo: https://github.com/streetsidesoftware/cspell-cli
+                rev: v8.0.0
+                hooks:
+                  - id: cspell
+            """,
+        )
+        with Session.load(ModifiablePrecommit.load(config)) as session:
+            run_check(check, session, no_cspell_update=True)
+        assert "cspell" not in (tmp_path / "README.md").read_text()
+
     def removes_config_without_hook(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run_check
     ):
