@@ -112,6 +112,27 @@ def ruff_repo(
 
 
 def describe_check():
+    @pytest.mark.parametrize(
+        ("filename", "expected"),
+        [
+            ("benchmarks/test_speed.py", True),
+            ("benchmarks/__pycache__/test_speed.pyc", False),
+        ],
+    )
+    def configures_only_directories_with_files_not_ignored_by_git(
+        ruff_repo: Path, run_check, filename: str, expected: bool
+    ):
+        (ruff_repo / ".gitignore").write_text("__pycache__/\n")
+        path = ruff_repo / filename
+        path.parent.mkdir(parents=True)
+        path.touch()
+        precommit = ModifiablePrecommit.load(io.StringIO(_PRECOMMIT_TO_CLEAN))
+        with Session.load(precommit) as session:
+            run_check(check, session)
+
+        pyproject = (ruff_repo / "pyproject.toml").read_text()
+        assert ('"benchmarks/*"' in pyproject) is expected
+
     def migrates_config_with_notebooks(ruff_repo: Path, run_check):
         precommit = ModifiablePrecommit.load(io.StringIO(_PRECOMMIT_TO_CLEAN))
         with Session.load(precommit) as session:
