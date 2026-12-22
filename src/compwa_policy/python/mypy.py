@@ -79,10 +79,7 @@ def _remove_mypy(session: Session, /) -> None:
         pyproject.changelog.append("Removed mypy configuration table")
     pyproject.remove_dependency("mypy")
     precommit.remove_hook("mypy")
-    remove_badge(
-        session,
-        badge_pattern=r"\[\!\[.*[Mm]ypy.*\]\(.*mypy.*\)\]\(.*mypy.*\)\n?",
-    )
+    remove_badge(session, pattern=r"\[\!\[.*[Mm]ypy.*\]\(.*mypy.*\)\]\(.*mypy.*\)\n?")
 
 
 def _update_precommit_config(precommit: ModifiablePrecommit) -> None:

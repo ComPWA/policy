@@ -102,19 +102,25 @@ def describe_update_prettier_ignore():
 
 
 def describe_check():
-    def updates_readme_with_prettier_repo(
+    def removes_badge_from_readme(
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         run_check,
     ):
         monkeypatch.chdir(tmp_path)
-        (tmp_path / "README.md").write_text("# Title\n")
+        (tmp_path / "README.md").write_text(
+            dedent("""\
+                # Title
+
+                [![code style: prettier](https://img.shields.io/badge/code_style-prettier-ff69b4.svg?style=flat-square)](https://github.com/prettier/prettier)
+            """)
+        )
         precommit = ModifiablePrecommit.load(io.StringIO(_WITH_PRETTIER))
         with Session.load(precommit) as session:
             run_check(check, session)
             changes = session.collect_changes()
         assert changes
-        assert "prettier" in (tmp_path / "README.md").read_text()
+        assert "prettier" not in (tmp_path / "README.md").read_text()
 
     def cleans_up_without_prettier_repo(
         tmp_path: Path,

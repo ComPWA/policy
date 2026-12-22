@@ -14,7 +14,7 @@ from compwa_policy.utilities import COMPWA_POLICY_DIR, CONFIG_PATH, rename_file,
 from compwa_policy.utilities.check_hook import check_hook
 from compwa_policy.utilities.match import filter_patterns
 from compwa_policy.utilities.precommit.struct import Hook, Repo
-from compwa_policy.utilities.readme import add_badge, remove_badge
+from compwa_policy.utilities.readme import remove_badge
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 __VSCODE_EXTENSION_NAME = "streetsidesoftware.code-spell-checker"
 
 # cspell:ignore pelling
-__BADGE = "[![Spelling checked](https://img.shields.io/badge/cspell-checked-brightgreen.svg)](https://github.com/streetsidesoftware/cspell/tree/main/packages/cspell)"
+__BADGE_PATTERN = r"\[\!\[[Ss]pelling.*\]\(.*cspell.*\)\]\(.*cspell.*\)\n?"
 __REPO_URL = "https://github.com/streetsidesoftware/cspell-cli"
 
 
@@ -52,6 +52,7 @@ with open(
     ],
 )
 def check(session: Session, args: Arguments, _: CheckContext) -> None:
+    remove_badge(session, __BADGE_PATTERN)
     precommit = session.precommit
     rename_file(session, "cspell.json", str(CONFIG_PATH.cspell))
     _update_cspell_repo_url(precommit)
@@ -65,14 +66,6 @@ def check(session: Session, args: Arguments, _: CheckContext) -> None:
         if not args.no_cspell_update:
             session.changelog += _update_config_content()
         session.changelog += _sort_config_entries()
-        add_badge(
-            session,
-            badge="[![Spelling checked](https://img.shields.io/badge/cspell-checked-brightgreen.svg)](https://github.com/streetsidesoftware/cspell/tree/main/packages/cspell)",
-        )
-        remove_badge(
-            session,
-            badge_pattern=r"\[\!\[[Ss]pelling.*\]\(.*cspell.*\)\]\(.*master.*cspell\)\n?",
-        )
         vscode.add_extension_recommendation(session, __VSCODE_EXTENSION_NAME)
 
 
@@ -111,7 +104,6 @@ def _remove_configuration(session: Session, /) -> None:
             )
             session.changelog.append(msg)
             return
-    remove_badge(session, r"\[\!\[[Ss]pelling.*\]\(.*cspell.*\)\]\(.*cspell.*\)\n?")
     vscode.remove_extension_recommendation(session, __VSCODE_EXTENSION_NAME)
 
 

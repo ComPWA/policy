@@ -131,7 +131,6 @@
           "anyOf": [
             {
               "enum": [
-                "macos-14",
                 "macos-15",
                 "macos-15-intel",
                 "macos-15-large",
@@ -179,6 +178,12 @@
           "default": false,
           "description": "Do not update major and minor version branches when tagging a release.",
           "title": "No Version Branches",
+          "type": "boolean"
+        },
+        "readthedocs-upload": {
+          "default": false,
+          "description": "Upload the documentation built in CI to Read the Docs.",
+          "title": "Readthedocs Upload",
           "type": "boolean"
         },
         "release-name-template": {

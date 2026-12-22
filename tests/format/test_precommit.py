@@ -399,3 +399,19 @@ def describe_check():
             run_check(precommit.check, session, has_notebooks=False)
         result = pc.dumps()
         assert result.index("meta") < result.index("psf/black")  # hooks sorted
+
+    def removes_precommit_ci_badge(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run_check
+    ):
+        monkeypatch.chdir(tmp_path)
+        readme = tmp_path / "README.md"
+        readme.write_text(
+            dedent("""\
+                # Title
+
+                [![pre-commit.ci status](https://results.pre-commit.ci/badge/github/ComPWA/policy/main.svg)](https://results.pre-commit.ci/latest/github/ComPWA/policy/main)
+            """)
+        )
+        with Session.load(_load("repos: []\n")) as session:
+            run_check(precommit.check, session)
+        assert readme.read_text() == "# Title\n\n"

@@ -35,7 +35,7 @@ def check(session: Session, args: Arguments, _: CheckContext) -> None:
         session.changelog += remove_gitpod_config()
         remove_badge(
             session,
-            badge_pattern=r"\[!\[GitPod\]\(https://img.shields.io/badge/gitpod",
+            pattern=r"\[!\[GitPod\]\(https://img.shields.io/badge/gitpod",
         )
         return
     error_message = ""
