@@ -212,6 +212,17 @@ GithubPages = Annotated[
     bool | None,
     typer.Option("--github-pages", help="Host documentation on GitHub Pages."),
 ]
+ReadthedocsUpload = Annotated[
+    bool | None,
+    typer.Option(
+        "--readthedocs-upload",
+        help=(
+            "Build the documentation in CI and upload it to Read the Docs. Requires"
+            " a READTHEDOCS_TOKEN secret and a Read the Docs project that accepts"
+            " uploads."
+        ),
+    ),
+]
 KeepPrLinting = Annotated[
     bool | None,
     typer.Option("--keep-pr-linting", help="Do not overwrite the PR linting workflow."),
@@ -229,6 +240,13 @@ MacosRunner = Annotated[
     typer.Option(
         "--macos-runner",
         help="GitHub Actions runner label for the macOS test job, such as 'macos-26' or 'macos-26-intel'. Omit to use the default of ComPWA/actions. Requires ComPWA/actions v4.1.8 or later.",
+    ),
+]
+WindowsPythonVersion = Annotated[
+    PythonVersion | None,
+    typer.Option(
+        "--windows-python-version",
+        help="Opt into a Windows test job on this Python version. Requires a ComPWA/actions revision with Windows support.",
     ),
 ]
 UbuntuRunner = Annotated[
